@@ -291,6 +291,16 @@
       font-family: Georgia, serif;
     }
 
+    /* Auto-fit dla długich pieśni */
+    .a4-page.fit-sm .sb-song-title { font-size: 1.38rem; margin-bottom: 1.1rem; }
+    .a4-page.fit-sm .space-y-6 > * + * { margin-top: 0.9rem !important; }
+    .a4-page.fit-sm .text-\[1\.06rem\] { font-size: 0.93rem !important; line-height: 1.32 !important; }
+
+    .a4-page.fit-xs .sb-song-title { font-size: 1.22rem; margin-bottom: 0.8rem; }
+    .a4-page.fit-xs .space-y-6 > * + * { margin-top: 0.55rem !important; }
+    .a4-page.fit-xs .text-\[1\.06rem\] { font-size: 0.82rem !important; line-height: 1.22 !important; }
+    .a4-page.fit-xs .sb-chord { font-size: 0.8em !important; }
+
     /* Dedicated offscreen clone host */
     #pdf-export-clone-host {
       position: fixed;
@@ -543,7 +553,7 @@
         <div class="lg:col-span-7">
           <div class="bg-sand/80 rounded-2xl p-3 sm:p-5 border border-sandBorder overflow-x-auto">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (nuty na nowej stronie tylko gdy się nie mieszczą)</span>
+              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (auto-dopasowanie tekstu i nut)</span>
               <div class="flex items-center gap-4">
                 <label class="flex items-center gap-1.5 text-xs text-slateDark cursor-pointer select-none">
                   <input type="checkbox" id="toggle-polish-minor" checked class="rounded border-sandBorder text-sage focus:ring-sage" />
@@ -1305,6 +1315,49 @@
         return { pages, themeClass };
       }
 
+      function fitOverflowPages() {
+        const host = document.getElementById('pdf-export-clone-host');
+        const pages = Array.from(document.querySelectorAll('#pdf-export-area .a4-page'));
+        if (!host || !pages.length) return;
+
+        const maxContentHeight = 1123 - 68 - 78;
+
+        pages.forEach((page) => {
+          if (page.querySelector('.sb-sheet-page-img')) return;
+
+          page.classList.remove('fit-sm', 'fit-xs');
+          page.style.transform = '';
+          delete page.dataset.pdfScale;
+
+          const measure = (extraClass) => {
+            host.innerHTML = '';
+            const probe = page.cloneNode(true);
+            probe.classList.remove('fit-sm', 'fit-xs');
+            if (extraClass) probe.classList.add(extraClass);
+            probe.style.minHeight = '0';
+            probe.style.height = 'auto';
+            host.appendChild(probe);
+            const h = probe.scrollHeight;
+            host.innerHTML = '';
+            return h;
+          };
+
+          if (measure('') > maxContentHeight) {
+            page.classList.add('fit-sm');
+          }
+          if (measure('fit-sm') > maxContentHeight) {
+            page.classList.remove('fit-sm');
+            page.classList.add('fit-xs');
+          }
+          const activeClass = page.classList.contains('fit-xs') ? 'fit-xs' : (page.classList.contains('fit-sm') ? 'fit-sm' : '');
+          const finalH = measure(activeClass);
+          if (finalH > maxContentHeight) {
+            const ratio = Math.max(0.68, maxContentHeight / finalH);
+            page.dataset.pdfScale = String(ratio);
+          }
+        });
+      }
+
       function renderBookletPreview() {
         const p = state.currentProject;
         const showChords = document.getElementById('toggle-show-chords').checked;
@@ -1333,9 +1386,11 @@
           }
         });
         container.innerHTML = html;
+        fitOverflowPages();
       }
 
       async function exportBookletPDF() {
+        fitOverflowPages();
         const pages = Array.from(document.querySelectorAll('#pdf-export-area .a4-page'));
         if (!pages.length || !window.jspdf || !window.jspdf.jsPDF || typeof window.html2canvas === 'undefined') {
           showToast('Brak stron lub biblioteki PDF jeszcze się ładują.', true);
@@ -1355,6 +1410,19 @@
             txt.textContent = 'Generowanie strony ' + (i + 1) + ' z ' + pages.length + '...';
             cloneHost.innerHTML = '';
             const clonePage = pages[i].cloneNode(true);
+            const scaleAttr = parseFloat(clonePage.dataset.pdfScale || '1');
+            if (scaleAttr < 1) {
+              const inner = document.createElement('div');
+              const footer = clonePage.querySelector('.a4-footer');
+              while (clonePage.firstChild && clonePage.firstChild !== footer) {
+                inner.appendChild(clonePage.firstChild);
+              }
+              inner.style.transform = 'scale(' + scaleAttr + ')';
+              inner.style.transformOrigin = 'top center';
+              inner.style.width = (100 / scaleAttr) + '%';
+              inner.style.marginLeft = (-(100 / scaleAttr - 100) / 2) + '%';
+              clonePage.insertBefore(inner, footer || null);
+            }
             cloneHost.appendChild(clonePage);
             const canvas = await window.html2canvas(clonePage, { scale: clonePage.querySelector('img') ? 3 : 2, width: 794, windowWidth: 794, backgroundColor: '#FFFFFF', useCORS: true, logging: false });
             if (i > 0) pdf.addPage();
