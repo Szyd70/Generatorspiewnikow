@@ -1,3 +1,10 @@
+Na zrzucie PDF (Adeste Fideles) widać dwa błędy, które powstały przy poprzedniej poprawce:
+ * W exportBookletPDF() pętla while (clonePage.firstChild && clonePage.firstChild !== footer) przenosiła do inner także tytuł (<h2>), a przez scaleAttr < 1 i width: (100 / scaleAttr)% rozjechało się centrowanie i układ — stąd tekst uciekł w lewą kolumnę, a tytuł przesunął się na środek/prawo.
+ * W fitOverflowPages() próg był liczony za ostro i od razu schodziło do fit-xs / scale, więc normalne pieśni też traciły rozmiar.
+Poniżej masz cały index.html, w którym:
+ * Normalne pieśni zostają w 100% w oryginalnym rozmiarze (zero globalnego zmniejszania).
+ * Zmniejszanie / skalowanie działa TYLKO wtedy, gdy zawartość faktycznie przekracza wysokość A4 (scrollHeight > maxContentHeight + 4), najpierw lekko (fit-sm), potem fit-xs, a dopiero w ostateczności delikatnym scale (z zachowaniem poprawnego centrowania margin: 0 auto).
+ * Poprawiłem też pakowanie treści do inner w exportBookletPDF(), żeby układ nigdy nie rozjeżdżał się na boki.
 <!DOCTYPE html>
 <html lang="pl">
 <head>
@@ -291,15 +298,15 @@
       font-family: Georgia, serif;
     }
 
-    /* Auto-fit dla długich pieśni */
-    .a4-page.fit-sm .sb-song-title { font-size: 1.38rem; margin-bottom: 1.1rem; }
-    .a4-page.fit-sm .space-y-6 > * + * { margin-top: 0.9rem !important; }
-    .a4-page.fit-sm .text-\[1\.06rem\] { font-size: 0.93rem !important; line-height: 1.32 !important; }
+    /* Auto-fit TYLKO gdy tekst przekracza wysokość A4 */
+    .a4-page.fit-sm .sb-song-title { font-size: 1.48rem; margin-bottom: 1.35rem; }
+    .a4-page.fit-sm .space-y-6 > * + * { margin-top: 1.05rem !important; }
+    .a4-page.fit-sm .text-\[1\.06rem\] { font-size: 0.98rem !important; line-height: 1.42 !important; }
 
-    .a4-page.fit-xs .sb-song-title { font-size: 1.22rem; margin-bottom: 0.8rem; }
-    .a4-page.fit-xs .space-y-6 > * + * { margin-top: 0.55rem !important; }
-    .a4-page.fit-xs .text-\[1\.06rem\] { font-size: 0.82rem !important; line-height: 1.22 !important; }
-    .a4-page.fit-xs .sb-chord { font-size: 0.8em !important; }
+    .a4-page.fit-xs .sb-song-title { font-size: 1.34rem; margin-bottom: 1rem; }
+    .a4-page.fit-xs .space-y-6 > * + * { margin-top: 0.72rem !important; }
+    .a4-page.fit-xs .text-\[1\.06rem\] { font-size: 0.9rem !important; line-height: 1.3 !important; }
+    .a4-page.fit-xs .sb-chord { font-size: 0.86em !important; }
 
     /* Dedicated offscreen clone host */
     #pdf-export-clone-host {
@@ -553,7 +560,7 @@
         <div class="lg:col-span-7">
           <div class="bg-sand/80 rounded-2xl p-3 sm:p-5 border border-sandBorder overflow-x-auto">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (auto-dopasowanie tekstu i nut)</span>
+              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (auto-dopasowanie przy przepełnieniu)</span>
               <div class="flex items-center gap-4">
                 <label class="flex items-center gap-1.5 text-xs text-slateDark cursor-pointer select-none">
                   <input type="checkbox" id="toggle-polish-minor" checked class="rounded border-sandBorder text-sage focus:ring-sage" />
@@ -1321,12 +1328,12 @@
         if (!host || !pages.length) return;
 
         const maxContentHeight = 1123 - 68 - 78;
+        const tolerance = 6;
 
         pages.forEach((page) => {
           if (page.querySelector('.sb-sheet-page-img')) return;
 
           page.classList.remove('fit-sm', 'fit-xs');
-          page.style.transform = '';
           delete page.dataset.pdfScale;
 
           const measure = (extraClass) => {
@@ -1342,17 +1349,20 @@
             return h;
           };
 
-          if (measure('') > maxContentHeight) {
-            page.classList.add('fit-sm');
-          }
-          if (measure('fit-sm') > maxContentHeight) {
-            page.classList.remove('fit-sm');
-            page.classList.add('fit-xs');
-          }
-          const activeClass = page.classList.contains('fit-xs') ? 'fit-xs' : (page.classList.contains('fit-sm') ? 'fit-sm' : '');
-          const finalH = measure(activeClass);
-          if (finalH > maxContentHeight) {
-            const ratio = Math.max(0.68, maxContentHeight / finalH);
+          const baseH = measure('');
+          if (baseH <= maxContentHeight + tolerance) return;
+
+          page.classList.add('fit-sm');
+          const smH = measure('fit-sm');
+          if (smH <= maxContentHeight + tolerance) return;
+
+          page.classList.remove('fit-sm');
+          page.classList.add('fit-xs');
+          const xsH = measure('fit-xs');
+          if (xsH <= maxContentHeight + tolerance) return;
+
+          const ratio = Math.max(0.75, maxContentHeight / xsH);
+          if (ratio < 0.99) {
             page.dataset.pdfScale = String(ratio);
           }
         });
@@ -1418,9 +1428,8 @@
                 inner.appendChild(clonePage.firstChild);
               }
               inner.style.transform = 'scale(' + scaleAttr + ')';
-              inner.style.transformOrigin = 'top center';
+              inner.style.transformOrigin = 'top left';
               inner.style.width = (100 / scaleAttr) + '%';
-              inner.style.marginLeft = (-(100 / scaleAttr - 100) / 2) + '%';
               clonePage.insertBefore(inner, footer || null);
             }
             cloneHost.appendChild(clonePage);
@@ -1770,3 +1779,4 @@
   </script>
 </body>
 </html>
+
