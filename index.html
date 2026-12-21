@@ -1,10 +1,3 @@
-Na zrzucie PDF (Adeste Fideles) widać dwa błędy, które powstały przy poprzedniej poprawce:
- * W exportBookletPDF() pętla while (clonePage.firstChild && clonePage.firstChild !== footer) przenosiła do inner także tytuł (<h2>), a przez scaleAttr < 1 i width: (100 / scaleAttr)% rozjechało się centrowanie i układ — stąd tekst uciekł w lewą kolumnę, a tytuł przesunął się na środek/prawo.
- * W fitOverflowPages() próg był liczony za ostro i od razu schodziło do fit-xs / scale, więc normalne pieśni też traciły rozmiar.
-Poniżej masz cały index.html, w którym:
- * Normalne pieśni zostają w 100% w oryginalnym rozmiarze (zero globalnego zmniejszania).
- * Zmniejszanie / skalowanie działa TYLKO wtedy, gdy zawartość faktycznie przekracza wysokość A4 (scrollHeight > maxContentHeight + 4), najpierw lekko (fit-sm), potem fit-xs, a dopiero w ostateczności delikatnym scale (z zachowaniem poprawnego centrowania margin: 0 auto).
- * Poprawiłem też pakowanie treści do inner w exportBookletPDF(), żeby układ nigdy nie rozjeżdżał się na boki.
 <!DOCTYPE html>
 <html lang="pl">
 <head>
