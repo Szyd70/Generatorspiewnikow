@@ -437,15 +437,15 @@
 
         <!-- Konfiguracja Google Drive (jeden wspólny plik: spiewnik-baza.json) -->
         <div class="max-w-xl mx-auto bg-white border border-sandBorder rounded-2xl p-4 text-left space-y-2.5 shadow-xs">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs font-semibold text-slateDark">Google Drive Client ID (OAuth Web)</span>
             <label class="inline-flex items-center gap-1.5 text-xs text-slateMuted cursor-pointer">
               <input type="checkbox" id="toggle-drive-autosync" class="rounded border-sandBorder text-sage focus:ring-sage" />
               Auto-zapis na Drive
             </label>
           </div>
-          <div class="flex gap-2">
-            <input id="drive-client-id-input" type="text" placeholder="np. 1234567890-xxx.apps.googleusercontent.com" class="flex-1 px-3 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-xs font-mono outline-none focus:border-sage" />
+          <div class="flex flex-wrap gap-2">
+            <input id="drive-client-id-input" type="text" placeholder="np. 1234567890-xxx.apps.googleusercontent.com" class="w-full sm:flex-1 min-w-0 px-3 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-xs font-mono outline-none focus:border-sage" />
             <button type="button" id="btn-save-client-id" class="px-3.5 py-2 rounded-xl bg-slateDark hover:bg-black/85 text-white text-xs font-semibold transition">Zapisz ID</button>
             <button type="button" id="home-btn-drive-connect" class="px-3.5 py-2 rounded-xl bg-sage hover:bg-sageDark text-white text-xs font-semibold transition">Połącz</button>
           </div>
