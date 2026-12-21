@@ -1,0 +1,26 @@
+{
+  "name": "Generator Śpiewników",
+  "short_name": "Śpiewniki",
+  "description": "Tworzenie śpiewników z akordami, motywami Parafialny / Pielgrzymkowy / Dziecięcy, eksportem PDF i synchronizacją Google Drive.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F4EF",
+  "theme_color": "#5B7065",
+  "lang": "pl",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

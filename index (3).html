@@ -1,0 +1,1700 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generator Śpiewników</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#5B7065" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Śpiewniki" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter, Merriweather & Nunito -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Nunito:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- html2canvas + jsPDF for exact page-by-page A4 PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- Google Identity Services (OAuth2 token flow for Drive API) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#F6F4EF',
+            sand: '#ECE8DF',
+            sandBorder: '#E4DFD5',
+            sage: '#5B7065',
+            sageDark: '#47594F',
+            sageSoft: '#E6ECE8',
+            slateDark: '#2E3330',
+            slateMuted: '#666E69',
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Georgia', 'Merriweather', 'Times New Roman', 'serif'],
+            kids: ['Nunito', 'Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #F6F4EF;
+      color: #2E3330;
+      font-family: 'Inter', sans-serif;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #ECE8DF; }
+    ::-webkit-scrollbar-thumb { background: #C8C1B4; border-radius: 9999px; }
+
+    /* Pointer Events Drag & Drop */
+    .chord-pill {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      cursor: grab;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+    .chord-pill:active { cursor: grabbing; }
+    .chord-pill.selected-fallback {
+      background-color: #5B7065 !important;
+      color: #FFFFFF !important;
+      border-color: #47594F !important;
+      box-shadow: 0 0 0 3px rgba(91, 112, 101, 0.25);
+    }
+
+    #drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -140%);
+      background-color: #5B7065;
+      color: #FFFFFF;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 4px 10px;
+      border-radius: 8px;
+      box-shadow: 0 10px 24px rgba(46, 51, 48, 0.28);
+      border: 1px solid #47594F;
+      white-space: nowrap;
+      display: none;
+    }
+
+    .syl-slot {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-end;
+      vertical-align: bottom;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .syl-text {
+      display: inline-block;
+      padding: 1px 2px;
+      border-radius: 4px;
+      font-size: 1.02rem;
+      line-height: 1.35;
+      cursor: pointer;
+    }
+    .syl-slot.drop-target .syl-text {
+      background-color: #DCE6E0;
+      color: #26332C;
+      font-weight: 600;
+      box-shadow: inset 3px 0 0 0 #5B7065;
+    }
+    .syl-slot.drop-target::before {
+      content: attr(data-preview-chord);
+      position: absolute;
+      top: -2px;
+      left: 0;
+      background-color: #5B7065;
+      color: #FFFFFF;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      line-height: 1.2;
+      white-space: nowrap;
+      z-index: 30;
+      pointer-events: none;
+    }
+    .syl-slot.drop-target::after {
+      content: '';
+      position: absolute;
+      top: 1.15rem;
+      bottom: 0.1rem;
+      left: 0;
+      width: 2px;
+      background-color: #5B7065;
+      pointer-events: none;
+      z-index: 25;
+    }
+
+    .placed-chord-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background-color: #E6ECE8;
+      color: #2E3D35;
+      border: 1px solid #B8C7BF;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 5px;
+      line-height: 1.2;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .placed-chord-chip:hover {
+      background-color: #9C4242;
+      color: #FFFFFF;
+      border-color: #7D3232;
+    }
+
+    /* ================= 3 MOTYWY WYGLĄDU ŚPIEWNIKA ================= */
+    /* 1. Parafialny (klasyczny układ jak Wody Jordanu) */
+    .theme-parafialny {
+      font-family: Georgia, 'Merriweather', 'Times New Roman', serif;
+      color: #000000;
+    }
+    .theme-parafialny .sb-song-title {
+      text-align: center;
+      font-size: 1.65rem;
+      font-weight: 700;
+      margin-bottom: 2rem;
+    }
+    .theme-parafialny .sb-chord {
+      color: #000000;
+      font-weight: 700;
+      font-family: Georgia, 'Merriweather', 'Times New Roman', serif;
+      font-size: 0.96em;
+    }
+    .theme-parafialny .sb-section-inline {
+      font-weight: 700;
+      color: #000000;
+      margin-right: 0.35em;
+    }
+
+    /* 2. Pielgrzymkowy (układ jak Gloria: tytuł po lewej z podkreśleniem, pogrubiony refren, kursywa na końcu) */
+    .theme-pielgrzymkowy {
+      font-family: Georgia, 'Merriweather', 'Times New Roman', serif;
+      color: #111111;
+    }
+    .theme-pielgrzymkowy .sb-song-title {
+      text-align: left;
+      font-size: 1.55rem;
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 5px;
+      margin-bottom: 1.5rem;
+    }
+    .theme-pielgrzymkowy .sb-chord {
+      color: #2E3330;
+      font-weight: 700;
+      font-family: Georgia, 'Merriweather', 'Times New Roman', serif;
+      font-size: 0.92em;
+    }
+    .theme-pielgrzymkowy .sb-section-inline {
+      font-weight: 700;
+      color: #111111;
+      margin-right: 0.35em;
+    }
+    .theme-pielgrzymkowy .sb-sec-ref { font-weight: 700; }
+    .theme-pielgrzymkowy .sb-sec-last { font-style: italic; }
+
+    /* 3. Dziecięcy */
+    .theme-dzieciecy {
+      font-family: 'Nunito', 'Inter', sans-serif;
+      color: #2B3438;
+    }
+    .theme-dzieciecy .sb-song-title {
+      text-align: center;
+      font-size: 1.7rem;
+      font-weight: 800;
+      color: #3E5C54;
+      background-color: #EEF4F0;
+      border: 2px solid #C8DDD2;
+      border-radius: 16px;
+      padding: 8px 16px;
+      margin-bottom: 1.75rem;
+    }
+    .theme-dzieciecy .sb-chord {
+      color: #4A6B62;
+      font-weight: 800;
+      font-family: 'Nunito', sans-serif;
+      font-size: 0.92em;
+    }
+    .theme-dzieciecy .sb-section-inline {
+      display: inline-block;
+      background-color: #F7EFE0;
+      color: #6B532B;
+      border: 1px solid #E5D4B3;
+      border-radius: 9999px;
+      padding: 1px 9px;
+      font-size: 0.85em;
+      font-weight: 800;
+      margin-right: 0.45em;
+    }
+    .theme-dzieciecy .sb-sec-ref .sb-section-inline {
+      background-color: #E6F0EC;
+      color: #34564C;
+      border-color: #B8D2C8;
+    }
+
+    .sb-chord sup {
+      font-size: 0.68em;
+      font-weight: 700;
+      vertical-align: super;
+      line-height: 0;
+    }
+
+    /* Strict A4 page container */
+    .a4-page {
+      width: 210mm;
+      min-height: 297mm;
+      max-width: 100%;
+      background: #FFFFFF;
+      color: #000000;
+      padding: 20mm 20mm 22mm 20mm;
+      margin: 0 auto 24px auto;
+      box-shadow: 0 8px 28px rgba(46, 51, 48, 0.12);
+      border: 1px solid #E4DFD5;
+      box-sizing: border-box;
+      position: relative;
+    }
+    .a4-page:last-child { margin-bottom: 0; }
+    .a4-footer {
+      position: absolute;
+      bottom: 10mm;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 10pt;
+      color: #666E69;
+      font-family: Georgia, serif;
+    }
+
+    /* Dedicated offscreen clone host */
+    #pdf-export-clone-host {
+      position: fixed;
+      left: -10000px;
+      top: 0;
+      width: 794px;
+      pointer-events: none;
+      z-index: -1;
+    }
+    #pdf-export-clone-host .a4-page {
+      width: 794px !important;
+      min-height: 1123px !important;
+      max-width: 794px !important;
+      margin: 0 !important;
+      box-shadow: none !important;
+      border: none !important;
+      padding: 68px 68px 78px 68px !important;
+    }
+
+    /* Sheet music box (sama ramka, bez podpisu/nazwy pliku) */
+    .sb-sheet-box {
+      margin-top: 18px;
+      border: 1px solid #BFC6C2;
+      border-radius: 6px;
+      background: #FFFFFF;
+      overflow: hidden;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .sb-sheet-img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 155mm;
+      object-fit: contain;
+    }
+    .sb-sheet-page-img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 235mm;
+      object-fit: contain;
+    }
+
+    .repeat-wrapper { display: flex; align-items: stretch; gap: 10px; }
+    .repeat-body { flex: 1; min-width: 0; }
+    .repeat-brace-col {
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      gap: 6px;
+      flex-shrink: 0;
+      padding-top: 12px;
+    }
+    .repeat-brace-svg { width: 16px; height: 100%; min-height: 44px; display: block; }
+    .repeat-label { font-weight: 700; font-size: 1.05em; white-space: nowrap; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <div id="drag-ghost"></div>
+  <div id="pdf-export-clone-host" aria-hidden="true"></div>
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+  <!-- Top Navigation Header -->
+  <header id="app-header" class="hidden sticky top-0 z-30 bg-[#F6F4EF]/95 backdrop-blur border-b border-sandBorder px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button type="button" id="btn-back-home" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-sandBorder hover:bg-sand text-sm font-medium text-slateDark transition shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        <span>Menu główne</span>
+      </button>
+      <h2 id="header-title" class="font-semibold text-base text-slateDark truncate">Generator Śpiewników</h2>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" id="btn-install-app" class="hidden px-3 py-1.5 rounded-xl bg-sageSoft border border-[#B9CCC2] hover:bg-[#D5E2DB] text-xs font-semibold text-sage transition">
+        Zainstaluj
+      </button>
+      <button type="button" id="btn-drive-connect" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-sandBorder hover:bg-sand text-xs font-semibold text-slateDark transition">
+        <span id="drive-dot" class="w-2 h-2 rounded-full bg-gray-400"></span>
+        <span id="drive-status-label">Połącz Drive</span>
+      </button>
+      <button type="button" id="btn-drive-load" class="hidden px-2.5 py-1.5 rounded-xl bg-white border border-sandBorder hover:bg-sand text-xs font-medium text-slateDark transition">Wczytaj</button>
+      <button type="button" id="btn-drive-save" class="hidden px-2.5 py-1.5 rounded-xl bg-sage hover:bg-sageDark text-xs font-semibold text-white transition">Zapisz Drive</button>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full">
+
+    <!-- ================= VIEW 1: HOME ================= -->
+    <section id="view-home" class="min-h-screen flex flex-col items-center justify-center px-4 py-12">
+      <div class="max-w-4xl w-full text-center space-y-8">
+        <div class="space-y-4">
+          <img src="./icons/icon.svg" alt="Ikona śpiewnika" class="mx-auto w-16 h-16 rounded-2xl shadow-sm" />
+          <h1 class="text-4xl sm:text-5xl font-bold tracking-tight text-slateDark">
+            Generator Śpiewników
+          </h1>
+          <p class="text-slateMuted text-base sm:text-lg max-w-xl mx-auto leading-relaxed">
+            Jedna baza pieśni zsynchronizowana z Google Drive. Wybieraj motywy <strong>Parafialny</strong>, <strong>Pielgrzymkowy</strong> lub <strong>Dziecięcy</strong> i eksportuj PDF.
+          </p>
+          <div>
+            <button type="button" id="home-btn-install" class="hidden inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-sandBorder hover:bg-sand text-xs font-semibold text-slateDark shadow-xs transition">
+              Zainstaluj aplikację na urządzeniu
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <button type="button" id="home-btn-projects" class="group text-left bg-white hover:bg-[#FDFCFA] border border-sandBorder hover:border-sage/60 rounded-2xl p-7 shadow-sm hover:shadow-md transition flex flex-col justify-between min-h-[190px]">
+            <div class="w-12 h-12 rounded-xl bg-sand text-slateDark flex items-center justify-center group-hover:bg-sageSoft group-hover:text-sage transition">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+            </div>
+            <div class="space-y-1.5 mt-6">
+              <div class="flex items-center justify-between">
+                <h2 class="text-xl font-bold text-slateDark">Moje śpiewniki</h2>
+                <span id="home-projects-count" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sand text-slateMuted">1</span>
+              </div>
+              <p class="text-sm text-slateMuted">Otwórz zapisane projekty, zmień motyw lub eksportuj do PDF.</p>
+            </div>
+          </button>
+
+          <button type="button" id="home-btn-new" class="group text-left bg-sage hover:bg-sageDark text-white border border-sage rounded-2xl p-7 shadow-sm hover:shadow-md transition flex flex-col justify-between min-h-[190px]">
+            <div class="w-12 h-12 rounded-xl bg-white/15 text-white flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            </div>
+            <div class="space-y-1.5 mt-6">
+              <h2 class="text-xl font-bold text-white">Nowy projekt</h2>
+              <p class="text-sm text-white/85">Zbuduj nowy śpiewnik z bazy pieśni, wybierz motyw i pobierz PDF.</p>
+            </div>
+          </button>
+
+          <button type="button" id="home-btn-songs" class="group text-left bg-white hover:bg-[#FDFCFA] border border-sandBorder hover:border-sage/60 rounded-2xl p-7 shadow-sm hover:shadow-md transition flex flex-col justify-between min-h-[190px]">
+            <div class="w-12 h-12 rounded-xl bg-sand text-slateDark flex items-center justify-center group-hover:bg-sageSoft group-hover:text-sage transition">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/></svg>
+            </div>
+            <div class="space-y-1.5 mt-6">
+              <div class="flex items-center justify-between">
+                <h2 class="text-xl font-bold text-slateDark">Baza pieśni</h2>
+                <span id="home-songs-count" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sand text-slateMuted">3</span>
+              </div>
+              <p class="text-sm text-slateMuted">Wpisuj pieśni raz, układaj akordy nad sylabami i dodawaj nuty.</p>
+            </div>
+          </button>
+        </div>
+
+        <!-- Konfiguracja Google Drive (jeden wspólny plik: spiewnik-baza.json) -->
+        <div class="max-w-xl mx-auto bg-white border border-sandBorder rounded-2xl p-4 text-left space-y-2.5 shadow-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slateDark">Google Drive Client ID (OAuth Web)</span>
+            <label class="inline-flex items-center gap-1.5 text-xs text-slateMuted cursor-pointer">
+              <input type="checkbox" id="toggle-drive-autosync" class="rounded border-sandBorder text-sage focus:ring-sage" />
+              Auto-zapis na Drive
+            </label>
+          </div>
+          <div class="flex gap-2">
+            <input id="drive-client-id-input" type="text" placeholder="np. 1234567890-xxx.apps.googleusercontent.com" class="flex-1 px-3 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-xs font-mono outline-none focus:border-sage" />
+            <button type="button" id="btn-save-client-id" class="px-3.5 py-2 rounded-xl bg-slateDark hover:bg-black/85 text-white text-xs font-semibold transition">Zapisz ID</button>
+            <button type="button" id="home-btn-drive-connect" class="px-3.5 py-2 rounded-xl bg-sage hover:bg-sageDark text-white text-xs font-semibold transition">Połącz</button>
+          </div>
+          <p class="text-[11px] text-slateMuted">Wspólny plik bazy na Drive: <strong>spiewnik-baza.json</strong></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 2: MOJE ŚPIEWNIKI ================= -->
+    <section id="view-projects" class="hidden max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-2xl font-bold text-slateDark">Moje śpiewniki</h3>
+          <p class="text-sm text-slateMuted">Zapisane projekty śpiewników w jednej wspólnej bazie.</p>
+        </div>
+        <button type="button" id="projects-btn-new" class="px-4 py-2.5 rounded-xl bg-sage hover:bg-sageDark text-white text-sm font-medium transition shadow-sm">
+          + Nowy projekt
+        </button>
+      </div>
+      <div id="projects-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ================= VIEW 3: BUILDER ================= -->
+    <section id="view-builder" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-5 space-y-5">
+          <div class="bg-white rounded-2xl border border-sandBorder p-5 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold text-slateDark">Ustawienia śpiewnika</h3>
+              <span id="builder-status-badge" class="text-xs px-2 py-0.5 rounded-full bg-sand text-slateMuted font-medium">Nowy</span>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <label class="block text-xs font-medium text-slateMuted mb-1">Tytuł śpiewnika</label>
+                <input id="sb-title" type="text" placeholder="np. Śpiewnik Niedzielny" class="w-full px-3.5 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-sm focus:ring-2 focus:ring-sage/30 focus:border-sage outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slateMuted mb-1">Podtytuł / Okazja</label>
+                <input id="sb-subtitle" type="text" placeholder="np. Schola Parafialna • 2026" class="w-full px-3.5 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-sm focus:ring-2 focus:ring-sage/30 focus:border-sage outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slateMuted mb-1.5">Motyw wyglądu śpiewnika</label>
+                <div class="grid grid-cols-3 gap-2">
+                  <button type="button" data-theme-btn="parafialny" class="theme-btn px-2 py-2.5 rounded-xl border text-xs font-medium transition text-center">
+                    <div class="font-serif font-bold text-sm mb-0.5">Aa</div>
+                    Parafialny
+                  </button>
+                  <button type="button" data-theme-btn="pielgrzymkowy" class="theme-btn px-2 py-2.5 rounded-xl border text-xs font-medium transition text-center">
+                    <div class="font-serif font-bold underline text-sm mb-0.5">Gloria</div>
+                    Pielgrzymkowy
+                  </button>
+                  <button type="button" data-theme-btn="dzieciecy" class="theme-btn px-2 py-2.5 rounded-xl border text-xs font-medium transition text-center">
+                    <div class="font-kids font-extrabold text-sm text-sage mb-0.5">♪ Aa</div>
+                    Dziecięcy
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-sand">
+              <button type="button" id="btn-save-project" class="flex-1 bg-sage hover:bg-sageDark text-white text-sm font-medium px-4 py-2.5 rounded-xl transition">
+                Zapisz projekt
+              </button>
+              <button type="button" id="btn-export-pdf" class="flex-1 bg-slateDark hover:bg-[#1E2220] text-white text-sm font-medium px-4 py-2.5 rounded-xl transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span>Eksportuj PDF</span>
+              </button>
+            </div>
+
+            <div id="pdf-progress-box" class="hidden text-xs bg-sageSoft border border-[#B9CCC2] text-[#2D3E37] rounded-xl px-3 py-2 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sage animate-pulse"></span>
+              <span id="pdf-progress-text">Przygotowanie pliku PDF...</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-sandBorder p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-semibold text-slateDark">Pieśni w śpiewniku</h3>
+              <span id="sb-selected-count" class="text-xs px-2 py-0.5 rounded-full bg-sand text-slateMuted font-semibold">0</span>
+            </div>
+            <div id="sb-selected-list" class="space-y-2 min-h-[64px]"></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-sandBorder p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-semibold text-slateDark">Dodaj z Bazy pieśni</h3>
+              <button type="button" id="builder-btn-new-song" class="text-xs font-semibold text-sage hover:underline">+ Nowa pieśń</button>
+            </div>
+            <div id="sb-available-list" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+
+        <!-- Live A4 Preview -->
+        <div class="lg:col-span-7">
+          <div class="bg-sand/80 rounded-2xl p-3 sm:p-5 border border-sandBorder overflow-x-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (nuty na nowej stronie tylko gdy się nie mieszczą)</span>
+              <div class="flex items-center gap-4">
+                <label class="flex items-center gap-1.5 text-xs text-slateDark cursor-pointer select-none">
+                  <input type="checkbox" id="toggle-polish-minor" checked class="rounded border-sandBorder text-sage focus:ring-sage" />
+                  Molowe po polsku (d, a, e)
+                </label>
+                <label class="flex items-center gap-1.5 text-xs text-slateDark cursor-pointer select-none">
+                  <input type="checkbox" id="toggle-show-chords" checked class="rounded border-sandBorder text-sage focus:ring-sage" />
+                  Pokaż akordy
+                </label>
+              </div>
+            </div>
+            <div id="pdf-export-area"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 4: BAZA PIEŚNI ================= -->
+    <section id="view-songs" class="hidden max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-2xl font-bold text-slateDark">Baza pieśni</h3>
+          <p class="text-sm text-slateMuted">Wspólna baza pieśni dla wszystkich motywów i Google Drive.</p>
+        </div>
+        <button type="button" id="songs-btn-new" class="px-4 py-2.5 rounded-xl bg-sage hover:bg-sageDark text-white text-sm font-medium transition shadow-sm">
+          + Dodaj nową pieśń
+        </button>
+      </div>
+
+      <div class="relative max-w-md">
+        <svg class="w-4 h-4 text-slateMuted absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <input id="song-search" type="text" placeholder="Szukaj po tytule, autorze lub tekście..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-sandBorder bg-white text-sm focus:ring-2 focus:ring-sage/30 focus:border-sage outline-none" />
+      </div>
+
+      <div id="songs-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ================= VIEW 5: EDYTOR PIEŚNI ================= -->
+    <section id="view-editor" class="hidden max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <div class="bg-white rounded-2xl border border-sandBorder p-5 sm:p-6 shadow-sm space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-sand pb-4">
+          <div class="flex items-center gap-3">
+            <button type="button" id="editor-btn-back" class="p-2 rounded-xl border border-sandBorder hover:bg-sand text-slateDark transition" title="Wróć do bazy pieśni">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <h3 id="editor-heading" class="text-lg font-bold text-slateDark">Edycja pieśni</h3>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-transpose-down" class="px-3 py-1.5 rounded-lg border border-sandBorder bg-[#FCFBFA] hover:bg-sand text-xs font-semibold text-slateDark transition">-1 półton</button>
+            <span id="editor-key-badge" class="px-2.5 py-1 rounded-lg bg-sageSoft text-sage text-xs font-bold">Tonacja: C</span>
+            <button type="button" id="btn-transpose-up" class="px-3 py-1.5 rounded-lg border border-sandBorder bg-[#FCFBFA] hover:bg-sand text-xs font-semibold text-slateDark transition">+1 półton</button>
+            <button type="button" id="btn-save-song" class="ml-1 bg-sage hover:bg-sageDark text-white text-sm font-medium px-4 py-2 rounded-xl transition">
+              Zapisz pieśń
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slateMuted mb-1">Tytuł pieśni</label>
+            <input id="ed-title" type="text" placeholder="np. Wody Jordanu" class="w-full px-3.5 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-sm focus:ring-2 focus:ring-sage/30 focus:border-sage outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slateMuted mb-1">Autor / Podtytuł</label>
+            <input id="ed-author" type="text" placeholder="np. Pieśń liturgiczna" class="w-full px-3.5 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-sm focus:ring-2 focus:ring-sage/30 focus:border-sage outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slateMuted mb-1">Tonacja pieśni (7 akordów diatonicznych)</label>
+            <select id="ed-key" class="w-full px-3.5 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-sm focus:ring-2 focus:ring-sage/30 focus:border-sage outline-none"></select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="tab-mode-chords" class="px-4 py-2 rounded-xl text-sm font-semibold bg-sage text-white transition">1. Układanie akordów</button>
+            <button type="button" id="tab-mode-text" class="px-4 py-2 rounded-xl text-sm font-semibold bg-sand text-slateDark hover:bg-sandBorder transition">2. Edycja tekstu i sekcji</button>
+          </div>
+          <label class="flex items-center gap-1.5 text-xs text-slateDark cursor-pointer select-none">
+            <input type="checkbox" id="editor-polish-minor" checked class="rounded border-sandBorder text-sage focus:ring-sage" />
+            Notacja molowa polska (d, a, e)
+          </label>
+        </div>
+
+        <div id="editor-mode-text" class="hidden space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs text-slateMuted font-medium">Wstaw znacznik sekcji:</span>
+            <button type="button" data-insert-tag="<Z>" class="insert-tag-btn px-3 py-1 rounded-lg bg-sand hover:bg-sandBorder text-xs font-mono font-bold text-slateDark">+ &lt;Z&gt;</button>
+            <button type="button" data-insert-tag="<Ref>" class="insert-tag-btn px-3 py-1 rounded-lg bg-sageSoft hover:bg-[#D4E2DA] text-xs font-mono font-bold text-sage">+ &lt;Ref&gt;</button>
+            <button type="button" data-insert-tag="<Bridge>" class="insert-tag-btn px-3 py-1 rounded-lg bg-[#F3EAD8] hover:bg-[#E8DCC2] text-xs font-mono font-bold text-[#6E5628]">+ &lt;Bridge&gt;</button>
+            <button type="button" data-insert-tag="[2x]" class="insert-tag-btn px-3 py-1 rounded-lg bg-white border border-sandBorder hover:bg-sand text-xs font-mono font-bold text-slateDark">+ [2x]</button>
+          </div>
+          <textarea id="ed-raw-text" rows="11" class="w-full p-4 rounded-xl border border-sandBorder bg-[#FCFBFA] font-mono text-sm leading-relaxed focus:ring-2 focus:ring-sage/30 focus:border-sage outline-none"></textarea>
+        </div>
+
+        <div id="editor-mode-chords" class="space-y-4">
+          <div class="bg-[#FAF8F4] border border-sandBorder rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5" id="palette-tabs">
+                <button type="button" data-ptab="diatonic" class="ptab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">W tonacji</button>
+                <button type="button" data-ptab="dur" class="ptab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Dur</button>
+                <button type="button" data-ptab="mol" class="ptab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Mol</button>
+                <button type="button" data-ptab="7" class="ptab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">7</button>
+                <button type="button" data-ptab="9" class="ptab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">9</button>
+                <button type="button" data-ptab="other" class="ptab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">sus / inne</button>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input id="custom-chord-input" type="text" placeholder="Własny np. G4-3" class="px-2.5 py-1 rounded-lg border border-sandBorder bg-white text-xs w-32 outline-none focus:border-sage" />
+                <button type="button" id="btn-add-custom-chord" class="px-2.5 py-1 rounded-lg bg-slateDark text-white text-xs font-medium hover:bg-black/80">Dodaj</button>
+              </div>
+            </div>
+            <div id="chord-palette" class="flex flex-wrap gap-2 pt-1"></div>
+            <div id="fallback-banner" class="hidden text-xs bg-sageSoft border border-[#B9CCC2] text-[#2D3E37] rounded-lg px-3 py-1.5 flex items-center justify-between">
+              <span>Wybrany akord: <strong id="fallback-chord-name" class="font-mono"></strong> — kliknij dowolną sylabę poniżej.</span>
+              <button type="button" id="btn-clear-fallback" class="font-semibold underline ml-2">Anuluj</button>
+            </div>
+          </div>
+          <div id="chord-drop-canvas" class="bg-white border border-sandBorder rounded-2xl p-5 sm:p-7 space-y-5 min-h-[260px]"></div>
+        </div>
+
+        <div class="border-t border-sand pt-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="font-semibold text-sm text-slateDark">Nuty (opcjonalne)</h4>
+              <p class="text-xs text-slateMuted">Obsługiwane formaty: JPG, PNG lub PDF.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="ed-sheet-placement" class="px-3 py-2 rounded-xl border border-sandBorder bg-[#FCFBFA] text-xs font-medium text-slateDark outline-none focus:border-sage">
+                <option value="auto">Nuty: auto (nowa strona gdy się nie mieszczą)</option>
+                <option value="inline">Nuty: na tej samej stronie</option>
+                <option value="separate">Nuty: zawsze na osobnej stronie</option>
+              </select>
+              <label class="cursor-pointer bg-sand hover:bg-sandBorder text-slateDark text-xs font-semibold px-3.5 py-2 rounded-xl transition">
+                Wgraj plik nut
+                <input id="ed-sheet-input" type="file" accept="image/png,image/jpeg,application/pdf" class="hidden" />
+              </label>
+            </div>
+          </div>
+          <div id="ed-sheet-preview"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'generator_spiewnikow_shared_v1';
+      const DRIVE_CFG_KEY = 'generator_spiewnikow_drive_cfg_v1';
+      const DRIVE_FILE_NAME = 'spiewnik-baza.json';
+      const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+      const THEMES = ['parafialny', 'pielgrzymkowy', 'dzieciecy'];
+      const THEME_LABELS = {
+        parafialny: 'Parafialny',
+        pielgrzymkowy: 'Pielgrzymkowy',
+        dzieciecy: 'Dziecięcy'
+      };
+
+      const driveState = {
+        clientId: '',
+        autoSync: false,
+        accessToken: '',
+        tokenExpiresAt: 0,
+        tokenClient: null,
+        fileId: null,
+        syncing: false
+      };
+
+      let deferredInstallPrompt = null;
+
+      // ================= TEORIA MUZYCZNA =================
+      const NOTES_PL = ['C', 'Cis', 'D', 'Es', 'E', 'F', 'Fis', 'G', 'As', 'A', 'B', 'H'];
+      const ALL_KEYS = [
+        ...NOTES_PL.map(n => ({ id: n, label: n + '-dur', root: n, mode: 'major' })),
+        ...NOTES_PL.map(n => ({ id: n.toLowerCase() + 'm', label: n.toLowerCase() + '-moll', root: n, mode: 'minor' }))
+      ];
+
+      function normalizeNoteToIndex(noteRaw) {
+        const map = {
+          'C': 0, 'Cis': 1, 'C#': 1, 'Db': 1, 'Des': 1,
+          'D': 2, 'Dis': 3, 'D#': 3, 'Es': 3, 'Eb': 3,
+          'E': 4, 'F': 5, 'Fis': 6, 'F#': 6, 'Gb': 6, 'Ges': 6,
+          'G': 7, 'Gis': 8, 'G#': 8, 'As': 8, 'Ab': 8,
+          'A': 9, 'Ais': 10, 'A#': 10, 'B': 10, 'Bb': 10,
+          'H': 11
+        };
+        return Object.prototype.hasOwnProperty.call(map, noteRaw) ? map[noteRaw] : -1;
+      }
+
+      function getDiatonicChords(keyId) {
+        const keyObj = ALL_KEYS.find(k => k.id === keyId) || ALL_KEYS[0];
+        const rootIdx = NOTES_PL.indexOf(keyObj.root);
+        if (rootIdx === -1) return ['C', 'Dm', 'Em', 'F', 'G', 'Am', 'H°'];
+        if (keyObj.mode === 'major') {
+          const steps = [0, 2, 4, 5, 7, 9, 11];
+          const suf = ['', 'm', 'm', '', '', 'm', '°'];
+          return steps.map((s, i) => NOTES_PL[(rootIdx + s) % 12] + suf[i]);
+        }
+        const steps = [0, 2, 3, 5, 7, 8, 10];
+        const suf = ['m', '°', '', 'm', 'm', '', ''];
+        return steps.map((s, i) => NOTES_PL[(rootIdx + s) % 12] + suf[i]);
+      }
+
+      function getChordsByTab(tab, keyId, customChords) {
+        if (tab === 'diatonic') return Array.from(new Set([...getDiatonicChords(keyId), ...customChords]));
+        if (tab === 'dur') return NOTES_PL.slice();
+        if (tab === 'mol') return NOTES_PL.map(n => n + 'm');
+        if (tab === '7') return NOTES_PL.flatMap(n => [n + '7', n + 'm7', n + 'maj7']);
+        if (tab === '9') return NOTES_PL.flatMap(n => [n + '9', n + 'm9', n + 'add9']);
+        if (tab === 'other') return Array.from(new Set([...NOTES_PL.flatMap(n => [n + '4-3', n + 'sus4', n + 'sus2', n + '°', n + '+']), ...customChords]));
+        return getDiatonicChords(keyId);
+      }
+
+      function formatChordText(chord, polishMinor) {
+        let c = String(chord || '').trim();
+        if (polishMinor) c = c.replace(/^([A-H](?:is|es|#|b)?)m(?!aj)/, (_, root) => root.toLowerCase());
+        return c;
+      }
+
+      function formatChordHTML(chord, polishMinor) {
+        const c = formatChordText(chord, polishMinor);
+        const match = c.match(/^([A-Ha-h](?:is|es|#|b)?)(.*)$/);
+        if (!match) return escapeHtml(c);
+        return match[2] ? (escapeHtml(match[1]) + '<sup>' + escapeHtml(match[2]) + '</sup>') : escapeHtml(match[1]);
+      }
+
+      function transposeChord(chord, semitones) {
+        const match = String(chord || '').match(/^([A-H](?:is|es|#|b)?)(.*)$/);
+        if (!match) return chord;
+        const idx = normalizeNoteToIndex(match[1]);
+        if (idx === -1) return chord;
+        return NOTES_PL[(idx + semitones + 12) % 12] + match[2];
+      }
+
+      // ================= DANE DOMYŚLNE =================
+      const DEFAULT_SONGS = [
+        {
+          id: 's_wody',
+          title: 'Wody Jordanu',
+          author: 'Pieśń liturgiczna',
+          key: 'C',
+          sheetPlacement: 'auto',
+          rawText: '<Ref> [2x]\nWody Jordanu weselcie się, nasz Zbawiciel przychodzi,\nWoda życia, zdrój na pustyni.\n\n<Z>\nJeśli ktoś jest spragniony, - a wierzy we Mnie,\nNiech przyjdzie do Mnie i pije,\nStrumienie wody żywej popłyną z jego wnętrza.',
+          chords: [
+            { lineIdx: 1, charIdx: 0, chord: 'C' },
+            { lineIdx: 1, charIdx: 17, chord: 'F' },
+            { lineIdx: 1, charIdx: 22, chord: 'C' },
+            { lineIdx: 1, charIdx: 34, chord: 'Dm' },
+            { lineIdx: 1, charIdx: 44, chord: 'G4-3' }
+          ],
+          sheet: null
+        },
+        {
+          id: 's_gloria',
+          title: 'Gloria',
+          author: 'Kolęda / Pieśń świąteczna',
+          key: 'C',
+          sheetPlacement: 'auto',
+          rawText: '<Z>\nW oddali zasypia miasto, zwyczajny się kończy dzień,\nlecz ty nie potrafisz zasnąć i nagle pojawia się...\n\n<Ref>\nGloria! W tę niezwykłą noc jest jaśniej niż za dnia;\ncałe niebo płonie!\n\n<Bridge>\nŚwiętości świąt na każdy dzień — miłości więcej, szarości mniej!',
+          chords: [],
+          sheet: null
+        },
+        {
+          id: 's_oto',
+          title: 'Oto jest dzień',
+          author: 'Pieśń uwielbienia',
+          key: 'D',
+          sheetPlacement: 'auto',
+          rawText: '<Z>\nOto jest dzień, który dał nam Pan\nWeselmy się i radujmy w Nim\n\n<Ref>\nAlleluja, alleluja\nChwalmy Pana nasz cały dzień',
+          chords: [
+            { lineIdx: 1, charIdx: 0, chord: 'D' },
+            { lineIdx: 1, charIdx: 25, chord: 'A' }
+          ],
+          sheet: null
+        }
+      ];
+
+      const DEFAULT_PROJECTS = [
+        {
+          id: 'p_default',
+          title: 'Śpiewnik Niedzielny',
+          subtitle: 'Schola Parafialna',
+          theme: 'parafialny',
+          songIds: ['s_wody', 's_gloria', 's_oto'],
+          updatedAt: new Date().toLocaleDateString('pl-PL')
+        }
+      ];
+
+      const state = {
+        songs: [],
+        projects: [],
+        currentProject: null,
+        editingSong: null,
+        paletteTab: 'diatonic',
+        customChords: [],
+        fallbackChord: null,
+        polishMinor: true
+      };
+
+      const pointerDrag = { active: false, moved: false, startX: 0, startY: 0, chord: null, hoverSlot: null };
+
+      function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+      function escapeHtml(str) {
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function showToast(msg, isError) {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const el = document.createElement('div');
+        el.className = (isError ? 'bg-[#8C3B3B]' : 'bg-slateDark') + ' text-white px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg transition-opacity duration-300';
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2600);
+      }
+
+      function loadDriveConfig() {
+        try {
+          const raw = localStorage.getItem(DRIVE_CFG_KEY);
+          if (!raw) return;
+          const cfg = JSON.parse(raw);
+          driveState.clientId = cfg.clientId || '';
+          driveState.autoSync = Boolean(cfg.autoSync);
+          driveState.fileId = cfg.fileId || null;
+        } catch (_) {}
+        document.getElementById('drive-client-id-input').value = driveState.clientId;
+        document.getElementById('toggle-drive-autosync').checked = driveState.autoSync;
+      }
+
+      function saveDriveConfig() {
+        localStorage.setItem(DRIVE_CFG_KEY, JSON.stringify({
+          clientId: driveState.clientId,
+          autoSync: driveState.autoSync,
+          fileId: driveState.fileId
+        }));
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state.songs = Array.isArray(parsed.songs) && parsed.songs.length ? parsed.songs : clone(DEFAULT_SONGS);
+            state.projects = Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : clone(DEFAULT_PROJECTS);
+          } else {
+            state.songs = clone(DEFAULT_SONGS);
+            state.projects = clone(DEFAULT_PROJECTS);
+          }
+        } catch (_) {
+          state.songs = clone(DEFAULT_SONGS);
+          state.projects = clone(DEFAULT_PROJECTS);
+        }
+        state.currentProject = clone(state.projects[0]);
+        if (!THEMES.includes(state.currentProject.theme)) state.currentProject.theme = 'parafialny';
+        updateCounts();
+      }
+
+      function persistState(skipDriveAutoSync) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            songs: state.songs,
+            projects: state.projects,
+            updatedAt: new Date().toISOString()
+          }));
+        } catch (_) {
+          showToast('Nie udało się zapisać danych lokalnie.', true);
+        }
+        updateCounts();
+        if (!skipDriveAutoSync && driveState.autoSync && hasValidDriveToken()) saveToDrive(true);
+      }
+
+      function updateCounts() {
+        const pCount = document.getElementById('home-projects-count');
+        const sCount = document.getElementById('home-songs-count');
+        if (pCount) pCount.textContent = String(state.projects.length);
+        if (sCount) sCount.textContent = String(state.songs.length);
+      }
+
+      // ================= GOOGLE DRIVE API v3 (JEDEN PLIK) =================
+      function hasValidDriveToken() {
+        return Boolean(driveState.accessToken && Date.now() < driveState.tokenExpiresAt - 10000);
+      }
+
+      function updateDriveUI() {
+        const connected = hasValidDriveToken();
+        const dot = document.getElementById('drive-dot');
+        const label = document.getElementById('drive-status-label');
+        if (dot) dot.className = 'w-2 h-2 rounded-full ' + (connected ? 'bg-emerald-600' : 'bg-gray-400');
+        if (label) label.textContent = connected ? 'Drive połączony' : 'Połącz Drive';
+        document.getElementById('btn-drive-load').classList.toggle('hidden', !connected);
+        document.getElementById('btn-drive-save').classList.toggle('hidden', !connected);
+      }
+
+      function connectGoogleDrive(onConnected) {
+        const clientId = (document.getElementById('drive-client-id-input').value || driveState.clientId || '').trim();
+        if (!clientId) { showToast('Wpisz najpierw Google Drive Client ID.', true); return; }
+        driveState.clientId = clientId;
+        saveDriveConfig();
+        if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+          showToast('Biblioteka logowania Google jeszcze się ładuje.', true);
+          return;
+        }
+        driveState.tokenClient = window.google.accounts.oauth2.initTokenClient({
+          client_id: driveState.clientId,
+          scope: DRIVE_SCOPE,
+          callback: (resp) => {
+            if (resp && resp.access_token) {
+              driveState.accessToken = resp.access_token;
+              driveState.tokenExpiresAt = Date.now() + (Number(resp.expires_in || 3600) * 1000);
+              updateDriveUI();
+              showToast('Połączono z Google Drive.');
+              if (typeof onConnected === 'function') onConnected();
+            } else {
+              showToast('Nie uzyskano dostępu do Google Drive.', true);
+            }
+          }
+        });
+        driveState.tokenClient.requestAccessToken({ prompt: hasValidDriveToken() ? '' : 'consent' });
+      }
+
+      async function findDriveFile() {
+        const q = encodeURIComponent("name='" + DRIVE_FILE_NAME + "' and trashed=false");
+        const res = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&fields=files(id,name)', {
+          headers: { Authorization: 'Bearer ' + driveState.accessToken }
+        });
+        if (!res.ok) throw new Error('Drive list error ' + res.status);
+        const data = await res.json();
+        return (data.files && data.files[0]) ? data.files[0].id : null;
+      }
+
+      async function saveToDrive(silent) {
+        if (!hasValidDriveToken()) { connectGoogleDrive(() => saveToDrive(silent)); return; }
+        if (driveState.syncing) return;
+        driveState.syncing = true;
+        const payload = { songs: state.songs, projects: state.projects, updatedAt: new Date().toISOString() };
+        try {
+          let fileId = driveState.fileId || await findDriveFile();
+          if (fileId) {
+            const res = await fetch('https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(fileId) + '?uploadType=media', {
+              method: 'PATCH',
+              headers: { Authorization: 'Bearer ' + driveState.accessToken, 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (!res.ok) throw new Error('Drive update error ' + res.status);
+          } else {
+            const boundary = 'spiewnik_boundary_' + Date.now();
+            const metadata = JSON.stringify({ name: DRIVE_FILE_NAME, mimeType: 'application/json' });
+            const body =
+              '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + metadata +
+              '\r\n--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify(payload) +
+              '\r\n--' + boundary + '--';
+            const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + driveState.accessToken, 'Content-Type': 'multipart/related; boundary=' + boundary },
+              body
+            });
+            if (!res.ok) throw new Error('Drive create error ' + res.status);
+            fileId = (await res.json()).id;
+          }
+          driveState.fileId = fileId;
+          saveDriveConfig();
+          if (!silent) showToast('Zapisano bazę na Google Drive.');
+        } catch (err) {
+          console.error(err);
+          showToast('Błąd zapisu na Google Drive.', true);
+        } finally {
+          driveState.syncing = false;
+        }
+      }
+
+      async function loadFromDrive() {
+        if (!hasValidDriveToken()) { connectGoogleDrive(() => loadFromDrive()); return; }
+        try {
+          const fileId = driveState.fileId || await findDriveFile();
+          if (!fileId) { showToast('Brak pliku spiewnik-baza.json na Drive.', true); return; }
+          driveState.fileId = fileId;
+          saveDriveConfig();
+          const res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media', {
+            headers: { Authorization: 'Bearer ' + driveState.accessToken }
+          });
+          if (!res.ok) throw new Error('Drive read error ' + res.status);
+          const data = await res.json();
+          if (Array.isArray(data.songs)) state.songs = data.songs;
+          if (Array.isArray(data.projects) && data.projects.length) {
+            state.projects = data.projects;
+            state.currentProject = clone(state.projects[0]);
+          }
+          persistState(true);
+          if (!document.getElementById('view-projects').classList.contains('hidden')) renderProjects();
+          if (!document.getElementById('view-builder').classList.contains('hidden')) renderBuilder();
+          if (!document.getElementById('view-songs').classList.contains('hidden')) renderSongsLibrary();
+          showToast('Wczytano bazę z Google Drive.');
+        } catch (err) {
+          console.error(err);
+          showToast('Błąd odczytu z Google Drive.', true);
+        }
+      }
+
+      // ================= NAWIGACJA =================
+      function navigateTo(view) {
+        ['home', 'projects', 'builder', 'songs', 'editor'].forEach(v => {
+          document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
+        });
+        document.getElementById('app-header').classList.toggle('hidden', view === 'home');
+        const titles = {
+          projects: 'Moje śpiewniki',
+          builder: 'Kreator śpiewnika',
+          songs: 'Baza pieśni',
+          editor: 'Edytor pieśni i akordów'
+        };
+        if (titles[view]) document.getElementById('header-title').textContent = titles[view];
+        if (view === 'projects') renderProjects();
+        if (view === 'builder') renderBuilder();
+        if (view === 'songs') renderSongsLibrary();
+        updateCounts();
+      }
+
+      // ================= PROJEKTY =================
+      function startNewProject() {
+        state.currentProject = {
+          id: 'p_' + Date.now(),
+          title: 'Nowy śpiewnik',
+          subtitle: 'Schola • ' + new Date().getFullYear(),
+          theme: 'parafialny',
+          songIds: [],
+          updatedAt: new Date().toLocaleDateString('pl-PL')
+        };
+        navigateTo('builder');
+      }
+
+      function renderProjects() {
+        const grid = document.getElementById('projects-grid');
+        grid.innerHTML = '';
+        state.projects.forEach(p => {
+          const card = document.createElement('div');
+          card.className = 'bg-white rounded-2xl border border-sandBorder p-5 shadow-sm flex flex-col justify-between gap-4';
+          card.innerHTML =
+            '<div>' +
+              '<div class="flex items-center justify-between gap-2 mb-2">' +
+                '<span class="text-[11px] font-semibold uppercase tracking-wide px-2.5 py-0.5 rounded-full bg-sageSoft text-sage">' + escapeHtml(THEME_LABELS[p.theme] || 'Parafialny') + '</span>' +
+                '<span class="text-[11px] text-slateMuted">' + escapeHtml(p.updatedAt || '') + '</span>' +
+              '</div>' +
+              '<h4 class="font-bold text-slateDark text-base">' + escapeHtml(p.title) + '</h4>' +
+              '<p class="text-xs text-slateMuted mt-0.5">' + escapeHtml(p.subtitle || 'Brak podtytułu') + '</p>' +
+              '<p class="text-xs text-slateDark mt-3">Pieśni: <strong>' + p.songIds.length + '</strong></p>' +
+            '</div>' +
+            '<div class="flex items-center gap-2 pt-3 border-t border-sand">' +
+              '<button type="button" data-action="open" class="flex-1 bg-sage hover:bg-sageDark text-white text-xs font-semibold py-2 rounded-xl transition">Otwórz</button>' +
+              '<button type="button" data-action="dup" class="px-3 py-2 rounded-xl border border-sandBorder hover:bg-sand text-xs font-medium text-slateDark">Duplikuj</button>' +
+              '<button type="button" data-action="del" class="px-3 py-2 rounded-xl border border-[#E3C8C8] hover:bg-[#F7ECEC] text-xs font-medium text-[#8C3B3B]">Usuń</button>' +
+            '</div>';
+          card.querySelector('[data-action="open"]').addEventListener('click', () => { state.currentProject = clone(p); navigateTo('builder'); });
+          card.querySelector('[data-action="dup"]').addEventListener('click', () => {
+            const copy = clone(p); copy.id = 'p_' + Date.now(); copy.title = p.title + ' (kopia)'; copy.updatedAt = new Date().toLocaleDateString('pl-PL');
+            state.projects.unshift(copy); persistState(); renderProjects(); showToast('Zduplikowano projekt.');
+          });
+          card.querySelector('[data-action="del"]').addEventListener('click', () => {
+            state.projects = state.projects.filter(x => x.id !== p.id); persistState(); renderProjects(); showToast('Usunięto projekt.');
+          });
+          grid.appendChild(card);
+        });
+      }
+
+      // ================= BUILDER =================
+      function renderBuilder() {
+        const p = state.currentProject;
+        if (!THEMES.includes(p.theme)) p.theme = 'parafialny';
+        document.getElementById('sb-title').value = p.title;
+        document.getElementById('sb-subtitle').value = p.subtitle;
+        document.getElementById('builder-status-badge').textContent = state.projects.some(x => x.id === p.id) ? 'Zapisany' : 'Nowy';
+
+        document.querySelectorAll('.theme-btn').forEach(btn => {
+          const active = btn.getAttribute('data-theme-btn') === p.theme;
+          btn.className = active
+            ? 'theme-btn px-2 py-2.5 rounded-xl border-2 border-sage bg-sageSoft/70 text-slateDark text-xs font-semibold transition text-center'
+            : 'theme-btn px-2 py-2.5 rounded-xl border border-sandBorder hover:border-sage/50 text-slateMuted text-xs font-medium transition text-center';
+        });
+
+        document.getElementById('sb-selected-count').textContent = String(p.songIds.length);
+        const selList = document.getElementById('sb-selected-list');
+        selList.innerHTML = '';
+        if (!p.songIds.length) {
+          selList.innerHTML = '<div class="border-2 border-dashed border-sandBorder rounded-xl p-4 text-center text-xs text-slateMuted">Dodaj pieśni z Bazy poniżej.</div>';
+        } else {
+          p.songIds.forEach((sid, idx) => {
+            const song = state.songs.find(s => s.id === sid);
+            if (!song) return;
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2 bg-[#FAF8F4] border border-sandBorder rounded-xl px-3 py-2';
+            row.innerHTML =
+              '<span class="w-5 h-5 rounded-full bg-sageSoft text-sage text-xs font-bold flex items-center justify-center shrink-0">' + (idx + 1) + '</span>' +
+              '<div class="min-w-0 flex-1"><p class="text-sm font-medium text-slateDark truncate">' + escapeHtml(song.title) + '</p></div>' +
+              '<button type="button" data-act="up" class="p-1 text-slateMuted hover:text-slateDark" ' + (idx === 0 ? 'disabled' : '') + '>▲</button>' +
+              '<button type="button" data-act="down" class="p-1 text-slateMuted hover:text-slateDark" ' + (idx === p.songIds.length - 1 ? 'disabled' : '') + '>▼</button>' +
+              '<button type="button" data-act="rm" class="p-1 text-[#8C3B3B] ml-1">✕</button>';
+            row.querySelector('[data-act="up"]').addEventListener('click', () => { [p.songIds[idx - 1], p.songIds[idx]] = [p.songIds[idx], p.songIds[idx - 1]]; renderBuilder(); });
+            row.querySelector('[data-act="down"]').addEventListener('click', () => { [p.songIds[idx + 1], p.songIds[idx]] = [p.songIds[idx], p.songIds[idx + 1]]; renderBuilder(); });
+            row.querySelector('[data-act="rm"]').addEventListener('click', () => { p.songIds.splice(idx, 1); renderBuilder(); });
+            selList.appendChild(row);
+          });
+        }
+
+        const availList = document.getElementById('sb-available-list');
+        availList.innerHTML = '';
+        state.songs.forEach(s => {
+          const item = document.createElement('div');
+          item.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl border border-sandBorder hover:bg-[#FAF8F4] transition';
+          item.innerHTML =
+            '<div class="min-w-0"><p class="text-sm font-medium text-slateDark truncate">' + escapeHtml(s.title) + '</p><p class="text-[11px] text-slateMuted">' + escapeHtml(s.author || '—') + '</p></div>' +
+            '<button type="button" class="px-2.5 py-1 rounded-lg bg-sageSoft text-sage hover:bg-[#D5E2DB] text-xs font-semibold shrink-0">+ Dodaj</button>';
+          item.querySelector('button').addEventListener('click', () => { state.currentProject.songIds.push(s.id); renderBuilder(); });
+          availList.appendChild(item);
+        });
+
+        renderBookletPreview();
+      }
+
+      function saveCurrentProject() {
+        const p = state.currentProject;
+        p.title = document.getElementById('sb-title').value.trim() || 'Bez tytułu';
+        p.subtitle = document.getElementById('sb-subtitle').value.trim();
+        p.updatedAt = new Date().toLocaleDateString('pl-PL');
+        const idx = state.projects.findIndex(x => x.id === p.id);
+        if (idx >= 0) state.projects[idx] = clone(p); else state.projects.unshift(clone(p));
+        persistState();
+        renderBuilder();
+        showToast('Zapisano projekt śpiewnika.');
+      }
+
+      // ================= RENDEROWANIE PIEŚNI =================
+      function parseSectionHeader(trimmed) {
+        const m = trimmed.match(/^<(Z|Ref|Bridge)>(?:\s*\[(\d+x)\])?$/i);
+        if (!m) return null;
+        const lower = m[1].toLowerCase();
+        return { type: lower === 'z' ? 'Z' : (lower === 'ref' ? 'Ref' : 'Bridge'), repeat: m[2] || '' };
+      }
+
+      function renderSheetBoxHTML(sheet, isDedicatedPage) {
+        if (!sheet) return '';
+        if (sheet.type === 'application/pdf') return '<div class="sb-sheet-box"><div class="p-3 text-xs text-slateMuted">PDF</div></div>';
+        return '<div class="sb-sheet-box"><img src="' + sheet.dataUrl + '" alt="Nuty" class="' + (isDedicatedPage ? 'sb-sheet-page-img' : 'sb-sheet-img') + '" /></div>';
+      }
+
+      function renderSongHTML(song, showChords, polishMinor, inlineSheet) {
+        const lines = (song.rawText || '').split('\n');
+        let verseCount = 0;
+        const sections = [];
+        let current = { type: '', label: '', repeat: '', lines: [] };
+
+        lines.forEach((line, lineIdx) => {
+          const trimmed = line.trim();
+          const header = parseSectionHeader(trimmed);
+          if (header) {
+            if (current.label || current.lines.length) sections.push(current);
+            const label = header.type === 'Z' ? (++verseCount + '.') : (header.type === 'Ref' ? 'Ref.:' : 'Bridge:');
+            current = { type: header.type, label, repeat: header.repeat, lines: [] };
+          } else if (trimmed === '') {
+            if (current.lines.length) { sections.push(current); current = { type: '', label: '', repeat: '', lines: [] }; }
+          } else {
+            current.lines.push({ text: line, lineIdx });
+          }
+        });
+        if (current.label || current.lines.length) sections.push(current);
+
+        const nonEmptySections = sections.filter(sec => sec.lines.length > 0);
+        let html = '<div class="space-y-6">';
+
+        nonEmptySections.forEach((sec, secIdx) => {
+          const isLast = secIdx === nonEmptySections.length - 1;
+          const extraSecClass = (sec.type === 'Ref' ? ' sb-sec-ref' : '') + (isLast ? ' sb-sec-last' : '');
+          let linesHtml = '';
+
+          sec.lines.forEach((lnObj, idxInSec) => {
+            const line = lnObj.text;
+            const lineIdx = lnObj.lineIdx;
+            const inlineLabel = (idxInSec === 0 && sec.label) ? '<span class="sb-section-inline">' + escapeHtml(sec.label) + '</span>' : '';
+            const lineChords = (song.chords || []).filter(c => c.lineIdx === lineIdx).sort((a, b) => a.charIdx - b.charIdx);
+
+            if (!showChords || !lineChords.length) {
+              linesHtml += '<div class="leading-relaxed text-[1.06rem] break-words">' + inlineLabel + escapeHtml(line) + '</div>';
+            } else {
+              const chordMap = new Map();
+              lineChords.forEach(c => chordMap.set(c.charIdx, c.chord));
+              let out = '<div class="flex flex-wrap items-end leading-tight mb-1">';
+              if (inlineLabel) out += '<span class="inline-flex flex-col leading-tight shrink-0"><span class="h-[1.25rem]"></span><span class="text-[1.06rem]">' + inlineLabel + '</span></span>';
+              let i = 0;
+              while (i < line.length) {
+                const hasChord = chordMap.has(i);
+                let nextBreak = line.length;
+                for (let j = i + 1; j < line.length; j++) { if (chordMap.has(j)) { nextBreak = j; break; } }
+                const chunk = escapeHtml(line.slice(i, nextBreak)).replace(/ /g, '&nbsp;');
+                const chordHtml = hasChord ? formatChordHTML(chordMap.get(i), polishMinor) : '';
+                out += '<span class="inline-flex flex-col leading-tight"><span class="sb-chord h-[1.25rem] pr-1 whitespace-nowrap">' + chordHtml + '</span><span class="text-[1.06rem]">' + (chunk || '&nbsp;') + '</span></span>';
+                i = nextBreak;
+              }
+              out += '</div>';
+              linesHtml += out;
+            }
+          });
+
+          if (sec.repeat) {
+            html += '<div class="repeat-wrapper' + extraSecClass + '"><div class="repeat-body">' + linesHtml + '</div><div class="repeat-brace-col"><svg class="repeat-brace-svg" viewBox="0 0 18 100" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2,2 C10,2 9,14 9,28 C9,42 10,48 16,50 C10,52 9,58 9,72 C9,86 10,98 2,98" /></svg><span class="repeat-label">' + escapeHtml(sec.repeat) + '</span></div></div>';
+          } else {
+            html += '<div class="' + extraSecClass.trim() + '">' + linesHtml + '</div>';
+          }
+        });
+        html += '</div>';
+        if (inlineSheet && song.sheet) html += renderSheetBoxHTML(song.sheet, false);
+        return html;
+      }
+
+      function doesSheetFitOnSongPage(song, themeClass, showChords, polishMinor) {
+        if (!song.sheet || song.sheet.type === 'application/pdf') return true;
+        const placement = song.sheetPlacement || 'auto';
+        if (placement === 'inline') return true;
+        if (placement === 'separate') return false;
+        const host = document.getElementById('pdf-export-clone-host');
+        if (!host) return true;
+        const probe = document.createElement('div');
+        probe.className = 'a4-page ' + themeClass;
+        probe.style.minHeight = '0';
+        probe.style.height = 'auto';
+        probe.innerHTML = '<h2 class="sb-song-title">' + escapeHtml(song.title) + '</h2>' + renderSongHTML(song, showChords, polishMinor, true);
+        host.innerHTML = '';
+        host.appendChild(probe);
+        const fits = probe.scrollHeight <= (1123 - 68 - 78);
+        host.innerHTML = '';
+        return fits;
+      }
+
+      function buildBookletPages(project, showChords, polishMinor) {
+        const themeClass = 'theme-' + (THEMES.includes(project.theme) ? project.theme : 'parafialny');
+        const selectedSongs = project.songIds.map(id => state.songs.find(s => s.id === id)).filter(Boolean);
+        const songPlans = selectedSongs.map((song, idx) => {
+          const hasImageSheet = Boolean(song.sheet && song.sheet.dataUrl && song.sheet.type !== 'application/pdf');
+          const fitsInline = !hasImageSheet || doesSheetFitOnSongPage(song, themeClass, showChords, polishMinor);
+          return { index: idx + 1, song, hasImageSheet, separateSheet: hasImageSheet && !fitsInline };
+        });
+
+        let currentPage = 2;
+        const tocEntries = songPlans.map(plan => {
+          const entry = { index: plan.index, title: plan.song.title, page: currentPage };
+          currentPage += plan.separateSheet ? 2 : 1;
+          return entry;
+        });
+
+        const pages = [{ type: 'toc', pageNum: 1, entries: tocEntries }];
+        let pageNum = 2;
+        songPlans.forEach(plan => {
+          pages.push({ type: 'song', pageNum: pageNum++, song: plan.song, inlineSheet: plan.hasImageSheet && !plan.separateSheet });
+          if (plan.separateSheet) pages.push({ type: 'sheet', pageNum: pageNum++, song: plan.song });
+        });
+        return { pages, themeClass };
+      }
+
+      function renderBookletPreview() {
+        const p = state.currentProject;
+        const showChords = document.getElementById('toggle-show-chords').checked;
+        const polishMinor = document.getElementById('toggle-polish-minor').checked;
+        const container = document.getElementById('pdf-export-area');
+        const { pages, themeClass } = buildBookletPages(p, showChords, polishMinor);
+        let html = '';
+
+        pages.forEach(pg => {
+          if (pg.type === 'toc') {
+            html += '<div class="a4-page ' + themeClass + '"><div class="text-center pt-10 pb-8 border-b border-gray-300 mb-10"><h1 class="text-3xl font-bold tracking-tight mb-2">' + escapeHtml(p.title || 'Bez tytułu') + '</h1><p class="text-sm text-gray-600">' + escapeHtml(p.subtitle || '') + '</p></div><h2 class="text-base font-bold uppercase tracking-wider text-center mb-6">SPIS TREŚCI</h2>';
+            if (pg.entries.length) {
+              html += '<div class="space-y-3 text-base max-w-lg mx-auto">';
+              pg.entries.forEach(e => {
+                html += '<div class="flex items-baseline justify-between gap-2"><span>' + e.index + '. ' + escapeHtml(e.title) + '</span><span class="flex-1 border-b border-dotted border-gray-400 mx-1"></span><span class="text-sm tabular-nums">str. ' + e.page + '</span></div>';
+              });
+              html += '</div>';
+            } else {
+              html += '<p class="text-center text-sm text-gray-500 py-10">Brak pieśni w projekcie.</p>';
+            }
+            html += '<div class="a4-footer">' + pg.pageNum + '</div></div>';
+          } else if (pg.type === 'song') {
+            html += '<div class="a4-page ' + themeClass + '"><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSongHTML(pg.song, showChords, polishMinor, pg.inlineSheet) + '<div class="a4-footer">' + pg.pageNum + '</div></div>';
+          } else if (pg.type === 'sheet') {
+            html += '<div class="a4-page ' + themeClass + '"><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSheetBoxHTML(pg.song.sheet, true) + '<div class="a4-footer">' + pg.pageNum + '</div></div>';
+          }
+        });
+        container.innerHTML = html;
+      }
+
+      async function exportBookletPDF() {
+        const pages = Array.from(document.querySelectorAll('#pdf-export-area .a4-page'));
+        if (!pages.length || !window.jspdf || !window.jspdf.jsPDF || typeof window.html2canvas === 'undefined') {
+          showToast('Brak stron lub biblioteki PDF jeszcze się ładują.', true);
+          return;
+        }
+        const btn = document.getElementById('btn-export-pdf');
+        const box = document.getElementById('pdf-progress-box');
+        const txt = document.getElementById('pdf-progress-text');
+        const cloneHost = document.getElementById('pdf-export-clone-host');
+        btn.disabled = true; btn.classList.add('opacity-60'); box.classList.remove('hidden');
+        try {
+          if (document.fonts && document.fonts.ready) await document.fonts.ready;
+          const jsPDF = window.jspdf.jsPDF;
+          const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+          const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
+          for (let i = 0; i < pages.length; i++) {
+            txt.textContent = 'Generowanie strony ' + (i + 1) + ' z ' + pages.length + '...';
+            cloneHost.innerHTML = '';
+            const clonePage = pages[i].cloneNode(true);
+            cloneHost.appendChild(clonePage);
+            const canvas = await window.html2canvas(clonePage, { scale: clonePage.querySelector('img') ? 3 : 2, width: 794, windowWidth: 794, backgroundColor: '#FFFFFF', useCORS: true, logging: false });
+            if (i > 0) pdf.addPage();
+            pdf.addImage(canvas.toDataURL('image/jpeg', 0.96), 'JPEG', 0, 0, pageW, pageH);
+          }
+          cloneHost.innerHTML = '';
+          pdf.save((state.currentProject.title || 'spiewnik').toLowerCase().replace(/[^a-z0-9ąćęłńóśźż]+/gi, '-') + '.pdf');
+          showToast('Pobrano PDF (' + pages.length + ' str.).');
+        } catch (err) {
+          console.error(err);
+          showToast('Błąd generowania PDF.', true);
+        } finally {
+          cloneHost.innerHTML = ''; btn.disabled = false; btn.classList.remove('opacity-60'); box.classList.add('hidden');
+        }
+      }
+
+      // ================= BAZA PIEŚNI & EDYTOR =================
+      function renderSongsLibrary() {
+        const q = (document.getElementById('song-search').value || '').toLowerCase();
+        const filtered = state.songs.filter(s => s.title.toLowerCase().includes(q) || (s.author || '').toLowerCase().includes(q) || (s.rawText || '').toLowerCase().includes(q));
+        const grid = document.getElementById('songs-grid');
+        grid.innerHTML = '';
+        filtered.forEach(s => {
+          const card = document.createElement('div');
+          card.className = 'bg-white rounded-2xl border border-sandBorder p-5 shadow-sm flex flex-col justify-between gap-3';
+          card.innerHTML =
+            '<div><div class="flex items-start justify-between gap-2"><h4 class="font-bold text-slateDark">' + escapeHtml(s.title) + '</h4><span class="text-xs px-2 py-0.5 rounded-lg bg-sand text-slateDark font-semibold shrink-0">' + escapeHtml(s.key) + '</span></div>' +
+            '<p class="text-xs text-slateMuted mt-0.5">' + escapeHtml(s.author || 'Autor nieznany') + '</p>' +
+            (s.sheet ? '<span class="inline-block mt-2 text-[11px] bg-sageSoft text-sage px-2 py-0.5 rounded font-medium">Nuty załączone</span>' : '') + '</div>' +
+            '<div class="flex flex-wrap items-center gap-2 pt-3 border-t border-sand">' +
+              '<button type="button" data-act="edit" class="px-3 py-1.5 rounded-xl bg-sageSoft hover:bg-[#D5E2DB] text-xs font-semibold text-sage">Edytuj / Akordy</button>' +
+              '<button type="button" data-act="add" class="px-3 py-1.5 rounded-xl border border-sandBorder hover:bg-[#FAF8F4] text-xs font-semibold text-slateDark">+ Do śpiewnika</button>' +
+              '<button type="button" data-act="del" class="ml-auto px-2.5 py-1.5 rounded-xl text-xs font-medium text-[#8C3B3B] hover:bg-[#F7ECEC]">Usuń</button>' +
+            '</div>';
+          card.querySelector('[data-act="edit"]').addEventListener('click', () => openSongEditor(s.id));
+          card.querySelector('[data-act="add"]').addEventListener('click', () => { state.currentProject.songIds.push(s.id); showToast('Dodano "' + s.title + '" do projektu.'); });
+          card.querySelector('[data-act="del"]').addEventListener('click', () => {
+            state.songs = state.songs.filter(x => x.id !== s.id);
+            state.projects.forEach(pr => { pr.songIds = pr.songIds.filter(id => id !== s.id); });
+            state.currentProject.songIds = state.currentProject.songIds.filter(id => id !== s.id);
+            persistState(); renderSongsLibrary(); showToast('Usunięto pieśń.');
+          });
+          grid.appendChild(card);
+        });
+      }
+
+      function populateKeySelect() {
+        const sel = document.getElementById('ed-key');
+        sel.innerHTML = '';
+        ALL_KEYS.forEach(k => { const opt = document.createElement('option'); opt.value = k.id; opt.textContent = k.label; sel.appendChild(opt); });
+      }
+
+      function openSongEditor(songId) {
+        populateKeySelect(); clearFallbackChord();
+        if (songId) {
+          const found = state.songs.find(s => s.id === songId);
+          state.editingSong = clone(found);
+          document.getElementById('editor-heading').textContent = 'Edycja: ' + found.title;
+        } else {
+          state.editingSong = { id: 's_' + Date.now(), title: '', author: '', key: 'C', sheetPlacement: 'auto', rawText: '<Z>\nWpisz tekst zwrotki\n\n<Ref>\nWpisz tekst refrenu', chords: [], sheet: null };
+          document.getElementById('editor-heading').textContent = 'Nowa pieśń';
+        }
+        document.getElementById('ed-title').value = state.editingSong.title;
+        document.getElementById('ed-author').value = state.editingSong.author || '';
+        document.getElementById('ed-key').value = state.editingSong.key;
+        document.getElementById('ed-sheet-placement').value = state.editingSong.sheetPlacement || 'auto';
+        document.getElementById('ed-raw-text').value = state.editingSong.rawText;
+        document.getElementById('editor-polish-minor').checked = state.polishMinor;
+        updateKeyBadge(); state.paletteTab = 'diatonic'; renderChordPalette(); renderSheetPreview(); setEditorMode('chords'); navigateTo('editor');
+      }
+
+      function updateKeyBadge() {
+        const k = ALL_KEYS.find(x => x.id === state.editingSong.key);
+        document.getElementById('editor-key-badge').textContent = 'Tonacja: ' + (k ? k.label : state.editingSong.key);
+      }
+
+      function setEditorMode(mode) {
+        if (mode === 'chords') {
+          state.editingSong.rawText = document.getElementById('ed-raw-text').value;
+          document.getElementById('editor-mode-chords').classList.remove('hidden');
+          document.getElementById('editor-mode-text').classList.add('hidden');
+          document.getElementById('tab-mode-chords').className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-sage text-white transition';
+          document.getElementById('tab-mode-text').className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-sand text-slateDark hover:bg-sandBorder transition';
+          renderChordDropCanvas();
+        } else {
+          document.getElementById('editor-mode-text').classList.remove('hidden');
+          document.getElementById('editor-mode-chords').classList.add('hidden');
+          document.getElementById('tab-mode-text').className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-sage text-white transition';
+          document.getElementById('tab-mode-chords').className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-sand text-slateDark hover:bg-sandBorder transition';
+        }
+      }
+
+      function transposeEditingSong(semitones) {
+        state.editingSong.chords = (state.editingSong.chords || []).map(c => ({ lineIdx: c.lineIdx, charIdx: c.charIdx, chord: transposeChord(c.chord, semitones) }));
+        const kObj = ALL_KEYS.find(x => x.id === state.editingSong.key);
+        if (kObj) {
+          const newRoot = NOTES_PL[(NOTES_PL.indexOf(kObj.root) + semitones + 12) % 12];
+          state.editingSong.key = kObj.mode === 'minor' ? newRoot.toLowerCase() + 'm' : newRoot;
+          document.getElementById('ed-key').value = state.editingSong.key;
+        }
+        updateKeyBadge(); renderChordPalette(); renderChordDropCanvas();
+      }
+
+      function setFallbackChord(chord) {
+        state.fallbackChord = chord;
+        document.getElementById('fallback-chord-name').textContent = formatChordText(chord, state.polishMinor);
+        document.getElementById('fallback-banner').classList.remove('hidden');
+        renderChordPalette();
+      }
+
+      function clearFallbackChord() {
+        state.fallbackChord = null;
+        const b = document.getElementById('fallback-banner');
+        if (b) b.classList.add('hidden');
+        if (state.editingSong) renderChordPalette();
+      }
+
+      function renderChordPalette() {
+        document.querySelectorAll('.ptab-btn').forEach(btn => {
+          const active = btn.getAttribute('data-ptab') === state.paletteTab;
+          btn.className = active ? 'ptab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-sage text-white transition' : 'ptab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-sandBorder text-slateDark hover:bg-sand transition';
+        });
+        const palette = document.getElementById('chord-palette');
+        palette.innerHTML = '';
+        getChordsByTab(state.paletteTab, state.editingSong.key, state.customChords).forEach(ch => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chord-pill px-3 py-1.5 rounded-lg bg-white border border-sandBorder hover:border-sage text-slateDark font-mono font-bold text-sm shadow-xs' + (state.fallbackChord === ch ? ' selected-fallback' : '');
+          btn.textContent = formatChordText(ch, state.polishMinor);
+          btn.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            e.preventDefault();
+            pointerDrag.active = true; pointerDrag.moved = false; pointerDrag.startX = e.clientX; pointerDrag.startY = e.clientY; pointerDrag.chord = ch;
+          });
+          palette.appendChild(btn);
+        });
+      }
+
+      function splitLineIntoSyllables(line) {
+        const vowels = 'aąeęioóuyAĄEĘIOÓUY';
+        const tokens = [];
+        let i = 0;
+        while (i < line.length) {
+          if (line[i] === ' ') { tokens.push({ text: ' ', startIdx: i }); i++; }
+          else {
+            let j = i;
+            while (j < line.length && line[j] !== ' ') { if (vowels.includes(line[j]) && j > i) { j++; break; } j++; }
+            tokens.push({ text: line.slice(i, j), startIdx: i });
+            i = j;
+          }
+        }
+        return tokens;
+      }
+
+      function placeChordAt(chord, lineIdx, charIdx) {
+        state.editingSong.chords = (state.editingSong.chords || []).filter(c => !(c.lineIdx === lineIdx && c.charIdx === charIdx));
+        state.editingSong.chords.push({ lineIdx, charIdx, chord });
+        renderChordDropCanvas();
+      }
+
+      function renderChordDropCanvas() {
+        const song = state.editingSong;
+        const lines = (song.rawText || '').split('\n');
+        const canvas = document.getElementById('chord-drop-canvas');
+        canvas.innerHTML = '';
+        let verseNum = 0;
+        lines.forEach((line, lineIdx) => {
+          const header = parseSectionHeader(line.trim());
+          if (header) {
+            const bar = document.createElement('div');
+            bar.className = 'pt-3 flex items-center gap-2';
+            const label = header.type === 'Z' ? ('Zwrotka ' + (++verseNum)) : (header.type === 'Ref' ? 'Refren' : 'Bridge');
+            bar.innerHTML = '<span class="inline-block px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide bg-sageSoft text-sage">' + label + '</span>';
+            canvas.appendChild(bar);
+            return;
+          }
+          if (!line.trim()) { const sp = document.createElement('div'); sp.className = 'h-2'; canvas.appendChild(sp); return; }
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-end leading-tight py-1 border-b border-dashed border-sand';
+          splitLineIntoSyllables(line).forEach(tok => {
+            const slot = document.createElement('span');
+            slot.className = 'syl-slot'; slot.setAttribute('data-line', String(lineIdx)); slot.setAttribute('data-char', String(tok.startIdx));
+            const chordRow = document.createElement('span'); chordRow.className = 'h-7 flex items-end pb-0.5';
+            const idx = (song.chords || []).findIndex(c => c.lineIdx === lineIdx && c.charIdx === tok.startIdx);
+            if (idx >= 0) {
+              const chip = document.createElement('span'); chip.className = 'placed-chord-chip';
+              chip.textContent = formatChordText(song.chords[idx].chord, state.polishMinor) + ' ×';
+              chip.addEventListener('click', (e) => { e.stopPropagation(); state.editingSong.chords.splice(idx, 1); renderChordDropCanvas(); });
+              chordRow.appendChild(chip);
+            }
+            const textSpan = document.createElement('span'); textSpan.className = 'syl-text';
+            textSpan.innerHTML = tok.text === ' ' ? '&nbsp;&nbsp;' : escapeHtml(tok.text);
+            slot.appendChild(chordRow); slot.appendChild(textSpan);
+            slot.addEventListener('click', () => { if (state.fallbackChord) placeChordAt(state.fallbackChord, lineIdx, tok.startIdx); });
+            row.appendChild(slot);
+          });
+          canvas.appendChild(row);
+        });
+      }
+
+      function renderSheetPreview() {
+        const el = document.getElementById('ed-sheet-preview');
+        el.innerHTML = '';
+        const sheet = state.editingSong ? state.editingSong.sheet : null;
+        if (!sheet) { el.innerHTML = '<p class="text-xs text-slateMuted italic">Brak załączonych nut.</p>'; return; }
+        if (sheet.type === 'application/pdf') {
+          el.innerHTML = '<div class="flex items-center justify-between p-3 rounded-xl border border-sandBorder bg-[#FAF8F4]"><span class="text-sm font-medium">PDF</span><button type="button" id="rm-sheet" class="text-xs text-[#8C3B3B]">Usuń</button></div>';
+        } else {
+          el.innerHTML = '<div class="space-y-2"><div class="flex justify-end"><button type="button" id="rm-sheet" class="text-xs text-[#8C3B3B]">Usuń nuty</button></div><div class="sb-sheet-box mt-0"><img src="' + sheet.dataUrl + '" alt="Nuty" class="sb-sheet-img" /></div></div>';
+        }
+        el.querySelector('#rm-sheet').addEventListener('click', () => { state.editingSong.sheet = null; document.getElementById('ed-sheet-input').value = ''; renderSheetPreview(); });
+      }
+
+      function saveEditingSong() {
+        const title = document.getElementById('ed-title').value.trim();
+        if (!title) { showToast('Podaj tytuł pieśni.', true); return; }
+        state.editingSong.title = title;
+        state.editingSong.author = document.getElementById('ed-author').value.trim();
+        state.editingSong.sheetPlacement = document.getElementById('ed-sheet-placement').value || 'auto';
+        state.editingSong.rawText = document.getElementById('ed-raw-text').value;
+        const idx = state.songs.findIndex(s => s.id === state.editingSong.id);
+        if (idx >= 0) state.songs[idx] = clone(state.editingSong); else state.songs.unshift(clone(state.editingSong));
+        persistState(); showToast('Zapisano pieśń.'); navigateTo('songs');
+      }
+
+      // ================= POINTER DRAG =================
+      function clearHoverSlot() {
+        if (pointerDrag.hoverSlot) { pointerDrag.hoverSlot.classList.remove('drop-target'); pointerDrag.hoverSlot.removeAttribute('data-preview-chord'); pointerDrag.hoverSlot = null; }
+      }
+      window.addEventListener('pointermove', (e) => {
+        if (!pointerDrag.active) return;
+        if (Math.hypot(e.clientX - pointerDrag.startX, e.clientY - pointerDrag.startY) > 5) pointerDrag.moved = true;
+        if (!pointerDrag.moved) return;
+        const ghost = document.getElementById('drag-ghost');
+        ghost.textContent = formatChordText(pointerDrag.chord, state.polishMinor);
+        ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px'; ghost.style.display = 'block';
+        const hit = document.elementFromPoint(e.clientX, e.clientY);
+        const slot = hit ? hit.closest('.syl-slot') : null;
+        if (slot !== pointerDrag.hoverSlot) {
+          clearHoverSlot();
+          if (slot) { slot.setAttribute('data-preview-chord', formatChordText(pointerDrag.chord, state.polishMinor)); slot.classList.add('drop-target'); pointerDrag.hoverSlot = slot; }
+        }
+      });
+      window.addEventListener('pointerup', () => {
+        if (!pointerDrag.active) return;
+        document.getElementById('drag-ghost').style.display = 'none';
+        if (pointerDrag.moved && pointerDrag.hoverSlot) placeChordAt(pointerDrag.chord, Number(pointerDrag.hoverSlot.getAttribute('data-line')), Number(pointerDrag.hoverSlot.getAttribute('data-char')));
+        else if (!pointerDrag.moved) { if (state.fallbackChord === pointerDrag.chord) clearFallbackChord(); else setFallbackChord(pointerDrag.chord); }
+        clearHoverSlot(); pointerDrag.active = false; pointerDrag.moved = false; pointerDrag.chord = null;
+      });
+
+      // ================= PWA INSTALL & INIT =================
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        document.getElementById('home-btn-install').classList.remove('hidden');
+        document.getElementById('btn-install-app').classList.remove('hidden');
+      });
+
+      async function triggerInstall() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        document.getElementById('home-btn-install').classList.add('hidden');
+        document.getElementById('btn-install-app').classList.add('hidden');
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+        loadDriveConfig();
+        loadState();
+        updateDriveUI();
+
+        document.getElementById('home-btn-install').addEventListener('click', triggerInstall);
+        document.getElementById('btn-install-app').addEventListener('click', triggerInstall);
+
+        document.getElementById('btn-save-client-id').addEventListener('click', () => { driveState.clientId = document.getElementById('drive-client-id-input').value.trim(); saveDriveConfig(); showToast('Zapisano Client ID.'); });
+        document.getElementById('toggle-drive-autosync').addEventListener('change', (e) => { driveState.autoSync = e.target.checked; saveDriveConfig(); });
+        document.getElementById('home-btn-drive-connect').addEventListener('click', () => connectGoogleDrive());
+        document.getElementById('btn-drive-connect').addEventListener('click', () => connectGoogleDrive());
+        document.getElementById('btn-drive-load').addEventListener('click', loadFromDrive);
+        document.getElementById('btn-drive-save').addEventListener('click', () => saveToDrive(false));
+
+        document.getElementById('btn-back-home').addEventListener('click', () => navigateTo('home'));
+        document.getElementById('home-btn-projects').addEventListener('click', () => navigateTo('projects'));
+        document.getElementById('home-btn-new').addEventListener('click', startNewProject);
+        document.getElementById('home-btn-songs').addEventListener('click', () => navigateTo('songs'));
+        document.getElementById('projects-btn-new').addEventListener('click', startNewProject);
+        document.getElementById('songs-btn-new').addEventListener('click', () => openSongEditor(null));
+        document.getElementById('builder-btn-new-song').addEventListener('click', () => openSongEditor(null));
+        document.getElementById('editor-btn-back').addEventListener('click', () => navigateTo('songs'));
+
+        document.getElementById('sb-title').addEventListener('input', (e) => { state.currentProject.title = e.target.value; renderBookletPreview(); });
+        document.getElementById('sb-subtitle').addEventListener('input', (e) => { state.currentProject.subtitle = e.target.value; renderBookletPreview(); });
+        document.querySelectorAll('.theme-btn').forEach(btn => btn.addEventListener('click', () => { state.currentProject.theme = btn.getAttribute('data-theme-btn'); renderBuilder(); }));
+        document.getElementById('btn-save-project').addEventListener('click', saveCurrentProject);
+        document.getElementById('btn-export-pdf').addEventListener('click', exportBookletPDF);
+        document.getElementById('toggle-polish-minor').addEventListener('change', (e) => { state.polishMinor = e.target.checked; renderBookletPreview(); });
+        document.getElementById('toggle-show-chords').addEventListener('change', renderBookletPreview);
+        document.getElementById('song-search').addEventListener('input', renderSongsLibrary);
+
+        document.getElementById('btn-transpose-down').addEventListener('click', () => transposeEditingSong(-1));
+        document.getElementById('btn-transpose-up').addEventListener('click', () => transposeEditingSong(1));
+        document.getElementById('btn-save-song').addEventListener('click', saveEditingSong);
+        document.getElementById('ed-key').addEventListener('change', (e) => { state.editingSong.key = e.target.value; updateKeyBadge(); renderChordPalette(); });
+        document.getElementById('ed-sheet-placement').addEventListener('change', (e) => { state.editingSong.sheetPlacement = e.target.value; });
+        document.getElementById('tab-mode-chords').addEventListener('click', () => setEditorMode('chords'));
+        document.getElementById('tab-mode-text').addEventListener('click', () => setEditorMode('text'));
+        document.getElementById('editor-polish-minor').addEventListener('change', (e) => { state.polishMinor = e.target.checked; document.getElementById('toggle-polish-minor').checked = e.target.checked; renderChordPalette(); renderChordDropCanvas(); });
+
+        document.querySelectorAll('.insert-tag-btn').forEach(btn => btn.addEventListener('click', () => {
+          const tag = btn.getAttribute('data-insert-tag');
+          const ta = document.getElementById('ed-raw-text');
+          const s = ta.selectionStart, e = ta.selectionEnd;
+          const ins = (s > 0 ? '\n\n' : '') + tag + '\n';
+          ta.value = ta.value.slice(0, s) + ins + ta.value.slice(e);
+          ta.focus(); ta.selectionStart = ta.selectionEnd = s + ins.length;
+        }));
+        document.querySelectorAll('.ptab-btn').forEach(btn => btn.addEventListener('click', () => { state.paletteTab = btn.getAttribute('data-ptab'); renderChordPalette(); }));
+        document.getElementById('btn-add-custom-chord').addEventListener('click', () => {
+          const inp = document.getElementById('custom-chord-input');
+          const val = inp.value.trim();
+          if (val && !state.customChords.includes(val)) state.customChords.push(val);
+          inp.value = ''; renderChordPalette();
+        });
+        document.getElementById('btn-clear-fallback').addEventListener('click', clearFallbackChord);
+        document.getElementById('ed-sheet-input').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => { state.editingSong.sheet = { name: file.name, type: file.type, dataUrl: reader.result }; renderSheetPreview(); showToast('Dodano nuty.'); };
+          reader.readAsDataURL(file);
+        });
+
+        navigateTo('home');
+      });
+    })();
+  </script>
+</body>
+</html>
