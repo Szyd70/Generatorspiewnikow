@@ -171,6 +171,43 @@
       border-color: #7D3232;
     }
 
+    /* Podgląd limitu linii A4 w edytorze tekstu */
+    .a4-line-row {
+      display: flex;
+      gap: 10px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      align-items: baseline;
+    }
+    .a4-line-row.in-a4 {
+      background-color: #EEF5F0;
+      color: #25362D;
+    }
+    .a4-line-row.over-a4 {
+      background-color: #FBEAEA;
+      color: #7A2929;
+    }
+    .a4-line-row.a4-cut {
+      border-top: 2px dashed #B84A4A;
+      margin-top: 3px;
+      padding-top: 4px;
+    }
+    .a4-line-num {
+      width: 26px;
+      flex-shrink: 0;
+      text-align: right;
+      opacity: 0.65;
+      user-select: none;
+    }
+    .a4-line-text {
+      white-space: pre-wrap;
+      word-break: break-word;
+      flex: 1;
+    }
+
     /* ================= 3 MOTYWY WYGLĄDU ŚPIEWNIKA ================= */
     .theme-parafialny {
       font-family: Georgia, 'Merriweather', 'Times New Roman', serif;
@@ -291,49 +328,6 @@
       font-family: Georgia, serif;
     }
 
-    /* Pasek indywidualnego rozmiaru czcionki strony (widoczny tylko w podglądzie) */
-    .page-font-toolbar {
-      position: absolute;
-      top: 8px;
-      right: 10px;
-      z-index: 15;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      background: rgba(246, 244, 239, 0.96);
-      border: 1px solid #D5CFC2;
-      border-radius: 10px;
-      padding: 3px 6px;
-      box-shadow: 0 2px 8px rgba(46, 51, 48, 0.08);
-      font-family: 'Inter', sans-serif;
-      font-size: 11px;
-      color: #2E3330;
-    }
-    .page-font-btn {
-      width: 22px;
-      height: 22px;
-      border-radius: 6px;
-      border: 1px solid #CFC8B9;
-      background: #FFFFFF;
-      color: #2E3330;
-      font-weight: 700;
-      line-height: 1;
-      cursor: pointer;
-    }
-    .page-font-btn:hover { background: #ECE8DF; }
-    .page-font-reset {
-      padding: 0 6px;
-      height: 22px;
-      border-radius: 6px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: #5B7065;
-      font-weight: 600;
-      font-size: 10px;
-      cursor: pointer;
-    }
-    .page-font-reset:hover { background: #E6ECE8; }
-
     /* Dedicated offscreen clone host */
     #pdf-export-clone-host {
       position: fixed;
@@ -351,9 +345,6 @@
       box-shadow: none !important;
       border: none !important;
       padding: 68px 68px 78px 68px !important;
-    }
-    #pdf-export-clone-host .page-font-toolbar {
-      display: none !important;
     }
 
     .sb-sheet-box {
@@ -589,7 +580,7 @@
         <div class="lg:col-span-7">
           <div class="bg-sand/80 rounded-2xl p-3 sm:p-5 border border-sandBorder overflow-x-auto">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (rozmiar czcionki możesz zmienić na każdej stronie)</span>
+              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (nuty na nowej stronie tylko gdy się nie mieszczą)</span>
               <div class="flex items-center gap-4">
                 <label class="flex items-center gap-1.5 text-xs text-slateDark cursor-pointer select-none">
                   <input type="checkbox" id="toggle-polish-minor" checked class="rounded border-sandBorder text-sage focus:ring-sage" />
@@ -674,14 +665,44 @@
         </div>
 
         <div id="editor-mode-text" class="hidden space-y-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs text-slateMuted font-medium">Wstaw znacznik sekcji:</span>
-            <button type="button" data-insert-tag="<Z>" class="insert-tag-btn px-3 py-1 rounded-lg bg-sand hover:bg-sandBorder text-xs font-mono font-bold text-slateDark">+ &lt;Z&gt;</button>
-            <button type="button" data-insert-tag="<Ref>" class="insert-tag-btn px-3 py-1 rounded-lg bg-sageSoft hover:bg-[#D4E2DA] text-xs font-mono font-bold text-sage">+ &lt;Ref&gt;</button>
-            <button type="button" data-insert-tag="<Bridge>" class="insert-tag-btn px-3 py-1 rounded-lg bg-[#F3EAD8] hover:bg-[#E8DCC2] text-xs font-mono font-bold text-[#6E5628]">+ &lt;Bridge&gt;</button>
-            <button type="button" data-insert-tag="[2x]" class="insert-tag-btn px-3 py-1 rounded-lg bg-white border border-sandBorder hover:bg-sand text-xs font-mono font-bold text-slateDark">+ [2x]</button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs text-slateMuted font-medium">Wstaw znacznik sekcji:</span>
+              <button type="button" data-insert-tag="<Z>" class="insert-tag-btn px-3 py-1 rounded-lg bg-sand hover:bg-sandBorder text-xs font-mono font-bold text-slateDark">+ &lt;Z&gt;</button>
+              <button type="button" data-insert-tag="<Ref>" class="insert-tag-btn px-3 py-1 rounded-lg bg-sageSoft hover:bg-[#D4E2DA] text-xs font-mono font-bold text-sage">+ &lt;Ref&gt;</button>
+              <button type="button" data-insert-tag="<Bridge>" class="insert-tag-btn px-3 py-1 rounded-lg bg-[#F3EAD8] hover:bg-[#E8DCC2] text-xs font-mono font-bold text-[#6E5628]">+ &lt;Bridge&gt;</button>
+              <button type="button" data-insert-tag="[2x]" class="insert-tag-btn px-3 py-1 rounded-lg bg-white border border-sandBorder hover:bg-sand text-xs font-mono font-bold text-slateDark">+ [2x]</button>
+            </div>
+
+            <!-- Skala czcionki utworu (zwiększa ostrożny limit linii na A4) -->
+            <div class="flex flex-wrap items-center gap-1.5 bg-[#FAF8F4] border border-sandBorder rounded-xl px-2.5 py-1.5 text-xs">
+              <span class="text-slateMuted font-medium">Czcionka utworu:</span>
+              <button type="button" id="btn-song-font-dec" class="w-6 h-6 rounded-md bg-white border border-sandBorder hover:bg-sand font-bold text-slateDark">−</button>
+              <span id="song-font-scale-label" class="font-mono font-bold text-slateDark min-w-[44px] text-center">100%</span>
+              <button type="button" id="btn-song-font-inc" class="w-6 h-6 rounded-md bg-white border border-sandBorder hover:bg-sand font-bold text-slateDark">+</button>
+              <button type="button" id="btn-song-font-reset" class="px-2 h-6 rounded-md text-[11px] font-semibold text-sage hover:bg-sageSoft">Reset</button>
+            </div>
           </div>
+
+          <!-- Pasek licznika linii A4 -->
+          <div id="editor-a4-line-meter" class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl border border-sandBorder bg-[#FAF8F4] text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="a4-meter-badge" class="px-2 py-0.5 rounded-full font-semibold bg-sageSoft text-sage">A4: 0 / 0 linii</span>
+              <span id="a4-meter-hint" class="text-slateMuted">Zmniejsz czcionkę, aby zmieścić więcej linii na 1 stronie A4.</span>
+            </div>
+            <span id="a4-meter-overflow" class="font-semibold text-[#8C3B3B] hidden">Poza A4: 0 linii</span>
+          </div>
+
           <textarea id="ed-raw-text" rows="11" class="w-full p-4 rounded-xl border border-sandBorder bg-[#FCFBFA] font-mono text-sm leading-relaxed focus:ring-2 focus:ring-sage/30 focus:border-sage outline-none"></textarea>
+
+          <!-- Podgląd zaznaczenia linii mieszczących się na A4 -->
+          <div class="border border-sandBorder rounded-xl bg-white p-3 space-y-2">
+            <div class="flex items-center justify-between text-[11px] text-slateMuted">
+              <span class="font-semibold uppercase tracking-wider">Podgląd linii na A4 (zielone = mieszczą się, czerwone = poza A4)</span>
+              <span id="a4-overlay-caption"></span>
+            </div>
+            <div id="editor-a4-line-overlay" class="max-h-60 overflow-y-auto space-y-1 pr-1"></div>
+          </div>
         </div>
 
         <div id="editor-mode-chords" class="space-y-4">
@@ -834,6 +855,7 @@
           title: 'Wody Jordanu',
           author: 'Pieśń liturgiczna',
           key: 'C',
+          fontScale: 1,
           sheetPlacement: 'auto',
           rawText: '<Ref> [2x]\nWody Jordanu weselcie się, nasz Zbawiciel przychodzi,\nWoda życia, zdrój na pustyni.\n\n<Z>\nJeśli ktoś jest spragniony, - a wierzy we Mnie,\nNiech przyjdzie do Mnie i pije,\nStrumienie wody żywej popłyną z jego wnętrza.',
           chords: [
@@ -850,6 +872,7 @@
           title: 'Gloria',
           author: 'Kolęda / Pieśń świąteczna',
           key: 'C',
+          fontScale: 1,
           sheetPlacement: 'auto',
           rawText: '<Z>\nW oddali zasypia miasto, zwyczajny się kończy dzień,\nlecz ty nie potrafisz zasnąć i nagle pojawia się...\n\n<Ref>\nGloria! W tę niezwykłą noc jest jaśniej niż za dnia;\ncałe niebo płonie!\n\n<Bridge>\nŚwiętości świąt na każdy dzień — miłości więcej, szarości mniej!',
           chords: [],
@@ -860,6 +883,7 @@
           title: 'Oto jest dzień',
           author: 'Pieśń uwielbienia',
           key: 'D',
+          fontScale: 1,
           sheetPlacement: 'auto',
           rawText: '<Z>\nOto jest dzień, który dał nam Pan\nWeselmy się i radujmy w Nim\n\n<Ref>\nAlleluja, alleluja\nChwalmy Pana nasz cały dzień',
           chords: [
@@ -877,7 +901,6 @@
           subtitle: 'Schola Parafialna',
           theme: 'parafialny',
           songIds: ['s_wody', 's_gloria', 's_oto'],
-          pageFontScales: {},
           updatedAt: new Date().toLocaleDateString('pl-PL')
         }
       ];
@@ -898,6 +921,12 @@
       function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
       function escapeHtml(str) {
         return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function normalizeSongFontScale(scale) {
+        const n = Number(scale);
+        if (!Number.isFinite(n)) return 1;
+        return Math.min(1.25, Math.max(0.75, Math.round(n * 20) / 20));
       }
 
       function showToast(msg, isError) {
@@ -935,41 +964,13 @@
         }));
       }
 
-      function normalizeProject(proj) {
-        const p = clone(proj);
-        if (!p.pageFontScales || typeof p.pageFontScales !== 'object') p.pageFontScales = {};
-        if (!THEMES.includes(p.theme)) p.theme = 'parafialny';
-        return p;
-      }
-
-      function getPageFontScale(project, pageNum) {
-        if (!project || !project.pageFontScales) return 1;
-        const val = Number(project.pageFontScales['page_' + pageNum]);
-        if (!Number.isFinite(val)) return 1;
-        return Math.min(1.35, Math.max(0.75, Math.round(val * 100) / 100));
-      }
-
-      function setPageFontScale(pageNum, nextScale) {
-        if (!state.currentProject) return;
-        if (!state.currentProject.pageFontScales || typeof state.currentProject.pageFontScales !== 'object') {
-          state.currentProject.pageFontScales = {};
-        }
-        const clamped = Math.min(1.35, Math.max(0.75, Math.round(Number(nextScale) * 100) / 100));
-        if (Math.abs(clamped - 1) < 0.001) {
-          delete state.currentProject.pageFontScales['page_' + pageNum];
-        } else {
-          state.currentProject.pageFontScales['page_' + pageNum] = clamped;
-        }
-        renderBookletPreview();
-      }
-
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
             state.songs = Array.isArray(parsed.songs) && parsed.songs.length ? parsed.songs : clone(DEFAULT_SONGS);
-            state.projects = Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects.map(normalizeProject) : clone(DEFAULT_PROJECTS);
+            state.projects = Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : clone(DEFAULT_PROJECTS);
           } else {
             state.songs = clone(DEFAULT_SONGS);
             state.projects = clone(DEFAULT_PROJECTS);
@@ -978,7 +979,9 @@
           state.songs = clone(DEFAULT_SONGS);
           state.projects = clone(DEFAULT_PROJECTS);
         }
-        state.currentProject = normalizeProject(state.projects[0]);
+        state.songs.forEach(s => { s.fontScale = normalizeSongFontScale(s.fontScale); });
+        state.currentProject = clone(state.projects[0]);
+        if (!THEMES.includes(state.currentProject.theme)) state.currentProject.theme = 'parafialny';
         updateCounts();
       }
 
@@ -1106,10 +1109,13 @@
           });
           if (!res.ok) throw new Error('Drive read error ' + res.status);
           const data = await res.json();
-          if (Array.isArray(data.songs)) state.songs = data.songs;
+          if (Array.isArray(data.songs)) {
+            state.songs = data.songs;
+            state.songs.forEach(s => { s.fontScale = normalizeSongFontScale(s.fontScale); });
+          }
           if (Array.isArray(data.projects) && data.projects.length) {
-            state.projects = data.projects.map(normalizeProject);
-            state.currentProject = normalizeProject(state.projects[0]);
+            state.projects = data.projects;
+            state.currentProject = clone(state.projects[0]);
           }
           persistState(true);
           if (!document.getElementById('view-projects').classList.contains('hidden')) renderProjects();
@@ -1149,7 +1155,6 @@
           subtitle: 'Schola • ' + new Date().getFullYear(),
           theme: 'parafialny',
           songIds: [],
-          pageFontScales: {},
           updatedAt: new Date().toLocaleDateString('pl-PL')
         };
         navigateTo('builder');
@@ -1176,9 +1181,9 @@
               '<button type="button" data-action="dup" class="px-3 py-2 rounded-xl border border-sandBorder hover:bg-sand text-xs font-medium text-slateDark">Duplikuj</button>' +
               '<button type="button" data-action="del" class="px-3 py-2 rounded-xl border border-[#E3C8C8] hover:bg-[#F7ECEC] text-xs font-medium text-[#8C3B3B]">Usuń</button>' +
             '</div>';
-          card.querySelector('[data-action="open"]').addEventListener('click', () => { state.currentProject = normalizeProject(p); navigateTo('builder'); });
+          card.querySelector('[data-action="open"]').addEventListener('click', () => { state.currentProject = clone(p); navigateTo('builder'); });
           card.querySelector('[data-action="dup"]').addEventListener('click', () => {
-            const copy = normalizeProject(p); copy.id = 'p_' + Date.now(); copy.title = p.title + ' (kopia)'; copy.updatedAt = new Date().toLocaleDateString('pl-PL');
+            const copy = clone(p); copy.id = 'p_' + Date.now(); copy.title = p.title + ' (kopia)'; copy.updatedAt = new Date().toLocaleDateString('pl-PL');
             state.projects.unshift(copy); persistState(); renderProjects(); showToast('Zduplikowano projekt.');
           });
           card.querySelector('[data-action="del"]').addEventListener('click', () => {
@@ -1192,7 +1197,6 @@
       function renderBuilder() {
         const p = state.currentProject;
         if (!THEMES.includes(p.theme)) p.theme = 'parafialny';
-        if (!p.pageFontScales || typeof p.pageFontScales !== 'object') p.pageFontScales = {};
         document.getElementById('sb-title').value = p.title;
         document.getElementById('sb-subtitle').value = p.subtitle;
         document.getElementById('builder-status-badge').textContent = state.projects.some(x => x.id === p.id) ? 'Zapisany' : 'Nowy';
@@ -1249,7 +1253,7 @@
         p.subtitle = document.getElementById('sb-subtitle').value.trim();
         p.updatedAt = new Date().toLocaleDateString('pl-PL');
         const idx = state.projects.findIndex(x => x.id === p.id);
-        if (idx >= 0) state.projects[idx] = normalizeProject(p); else state.projects.unshift(normalizeProject(p));
+        if (idx >= 0) state.projects[idx] = clone(p); else state.projects.unshift(clone(p));
         persistState();
         renderBuilder();
         showToast('Zapisano projekt śpiewnika.');
@@ -1270,6 +1274,7 @@
       }
 
       function renderSongHTML(song, showChords, polishMinor, inlineSheet) {
+        const fontScale = normalizeSongFontScale(song.fontScale);
         const lines = (song.rawText || '').split('\n');
         let verseCount = 0;
         const sections = [];
@@ -1291,7 +1296,8 @@
         if (current.label || current.lines.length) sections.push(current);
 
         const nonEmptySections = sections.filter(sec => sec.lines.length > 0);
-        let html = '<div class="space-y-6">';
+        const scaleStyle = fontScale !== 1 ? ' style="font-size:' + (fontScale * 100) + '%;"' : '';
+        let html = '<div class="space-y-6"' + scaleStyle + '>';
 
         nonEmptySections.forEach((sec, secIdx) => {
           const isLast = secIdx === nonEmptySections.length - 1;
@@ -1381,19 +1387,6 @@
         return { pages, themeClass };
       }
 
-      function renderPageToolbarHTML(pageNum, scale) {
-        const pct = Math.round(scale * 100);
-        return (
-          '<div class="page-font-toolbar" data-page-num="' + pageNum + '">' +
-            '<span>Str. ' + pageNum + '</span>' +
-            '<button type="button" class="page-font-btn" data-font-act="dec" title="Zmniejsz czcionkę na tej stronie">−</button>' +
-            '<span class="font-mono font-semibold px-0.5">' + pct + '%</span>' +
-            '<button type="button" class="page-font-btn" data-font-act="inc" title="Powiększ czcionkę na tej stronie">+</button>' +
-            (pct !== 100 ? '<button type="button" class="page-font-reset" data-font-act="reset" title="Przywróć 100%">Reset</button>' : '') +
-          '</div>'
-        );
-      }
-
       function renderBookletPreview() {
         const p = state.currentProject;
         const showChords = document.getElementById('toggle-show-chords').checked;
@@ -1403,12 +1396,8 @@
         let html = '';
 
         pages.forEach(pg => {
-          const scale = getPageFontScale(p, pg.pageNum);
-          const scaleStyle = scale !== 1 ? ' style="font-size:' + (scale * 100) + '%;"' : '';
-          const toolbar = renderPageToolbarHTML(pg.pageNum, scale);
-
           if (pg.type === 'toc') {
-            html += '<div class="a4-page ' + themeClass + '" data-page-num="' + pg.pageNum + '" data-font-scale="' + scale + '">' + toolbar + '<div class="page-font-content"' + scaleStyle + '><div class="text-center pt-10 pb-8 border-b border-gray-300 mb-10"><h1 class="text-3xl font-bold tracking-tight mb-2">' + escapeHtml(p.title || 'Bez tytułu') + '</h1><p class="text-sm text-gray-600">' + escapeHtml(p.subtitle || '') + '</p></div><h2 class="text-base font-bold uppercase tracking-wider text-center mb-6">SPIS TREŚCI</h2>';
+            html += '<div class="a4-page ' + themeClass + '"><div class="text-center pt-10 pb-8 border-b border-gray-300 mb-10"><h1 class="text-3xl font-bold tracking-tight mb-2">' + escapeHtml(p.title || 'Bez tytułu') + '</h1><p class="text-sm text-gray-600">' + escapeHtml(p.subtitle || '') + '</p></div><h2 class="text-base font-bold uppercase tracking-wider text-center mb-6">SPIS TREŚCI</h2>';
             if (pg.entries.length) {
               html += '<div class="space-y-3 text-base max-w-lg mx-auto">';
               pg.entries.forEach(e => {
@@ -1418,25 +1407,14 @@
             } else {
               html += '<p class="text-center text-sm text-gray-500 py-10">Brak pieśni w projekcie.</p>';
             }
-            html += '</div><div class="a4-footer">' + pg.pageNum + '</div></div>';
+            html += '<div class="a4-footer">' + pg.pageNum + '</div></div>';
           } else if (pg.type === 'song') {
-            html += '<div class="a4-page ' + themeClass + '" data-page-num="' + pg.pageNum + '" data-font-scale="' + scale + '">' + toolbar + '<div class="page-font-content"' + scaleStyle + '><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSongHTML(pg.song, showChords, polishMinor, pg.inlineSheet) + '</div><div class="a4-footer">' + pg.pageNum + '</div></div>';
+            html += '<div class="a4-page ' + themeClass + '"><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSongHTML(pg.song, showChords, polishMinor, pg.inlineSheet) + '<div class="a4-footer">' + pg.pageNum + '</div></div>';
           } else if (pg.type === 'sheet') {
-            html += '<div class="a4-page ' + themeClass + '" data-page-num="' + pg.pageNum + '" data-font-scale="' + scale + '">' + toolbar + '<div class="page-font-content"' + scaleStyle + '><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSheetBoxHTML(pg.song.sheet, true) + '</div><div class="a4-footer">' + pg.pageNum + '</div></div>';
+            html += '<div class="a4-page ' + themeClass + '"><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSheetBoxHTML(pg.song.sheet, true) + '<div class="a4-footer">' + pg.pageNum + '</div></div>';
           }
         });
         container.innerHTML = html;
-
-        container.querySelectorAll('.page-font-toolbar').forEach(bar => {
-          const pageNum = Number(bar.getAttribute('data-page-num'));
-          const currentScale = getPageFontScale(p, pageNum);
-          const decBtn = bar.querySelector('[data-font-act="dec"]');
-          const incBtn = bar.querySelector('[data-font-act="inc"]');
-          const resetBtn = bar.querySelector('[data-font-act="reset"]');
-          if (decBtn) decBtn.addEventListener('click', () => setPageFontScale(pageNum, currentScale - 0.05));
-          if (incBtn) incBtn.addEventListener('click', () => setPageFontScale(pageNum, currentScale + 0.05));
-          if (resetBtn) resetBtn.addEventListener('click', () => setPageFontScale(pageNum, 1));
-        });
       }
 
       async function exportBookletPDF() {
@@ -1459,11 +1437,6 @@
             txt.textContent = 'Generowanie strony ' + (i + 1) + ' z ' + pages.length + '...';
             cloneHost.innerHTML = '';
             const clonePage = pages[i].cloneNode(true);
-            const scaleAttr = parseFloat(clonePage.dataset.fontScale || '1');
-            const contentEl = clonePage.querySelector('.page-font-content');
-            if (contentEl && Number.isFinite(scaleAttr) && scaleAttr !== 1) {
-              contentEl.style.fontSize = (scaleAttr * 100) + '%';
-            }
             cloneHost.appendChild(clonePage);
             const canvas = await window.html2canvas(clonePage, { scale: clonePage.querySelector('img') ? 3 : 2, width: 794, windowWidth: 794, backgroundColor: '#FFFFFF', useCORS: true, logging: false });
             if (i > 0) pdf.addPage();
@@ -1481,16 +1454,73 @@
       }
 
       // ================= BAZA PIEŚNI & EDYTOR =================
+      function computeA4LineBudget(song) {
+        const scale = normalizeSongFontScale(song.fontScale);
+        // Ostrożny bazowy limit linii na A4 (uwzględnia tytuł, odstępy zwrotek i akordy)
+        const hasChords = Array.isArray(song.chords) && song.chords.length > 0;
+        const hasInlineSheet = Boolean(song.sheet && song.sheet.dataUrl && song.sheet.type !== 'application/pdf' && song.sheetPlacement === 'inline');
+        let baseLimit = hasChords ? 23 : 33;
+        if (hasInlineSheet) baseLimit = Math.max(8, Math.round(baseLimit * 0.45));
+        return Math.max(8, Math.round(baseLimit / scale));
+      }
+
+      function updateSongFontScaleUI() {
+        if (!state.editingSong) return;
+        const scale = normalizeSongFontScale(state.editingSong.fontScale);
+        state.editingSong.fontScale = scale;
+        document.getElementById('song-font-scale-label').textContent = Math.round(scale * 100) + '%';
+        renderA4LineOverlay();
+      }
+
+      function renderA4LineOverlay() {
+        if (!state.editingSong) return;
+        const rawText = document.getElementById('ed-raw-text').value || '';
+        const lines = rawText.split('\n');
+        const budget = computeA4LineBudget(state.editingSong);
+        const total = lines.length;
+        const overflow = Math.max(0, total - budget);
+
+        const badge = document.getElementById('a4-meter-badge');
+        const overflowEl = document.getElementById('a4-meter-overflow');
+        const hintEl = document.getElementById('a4-meter-hint');
+        const capEl = document.getElementById('a4-overlay-caption');
+        const listEl = document.getElementById('editor-a4-line-overlay');
+
+        badge.textContent = 'A4: ' + Math.min(total, budget) + ' / ' + budget + ' linii (łącznie ' + total + ')';
+        if (overflow > 0) {
+          badge.className = 'px-2 py-0.5 rounded-full font-semibold bg-[#FBEAEA] text-[#8C3B3B]';
+          overflowEl.textContent = 'Poza A4: ' + overflow + ' linii';
+          overflowEl.classList.remove('hidden');
+          hintEl.textContent = 'Zmniejsz czcionkę utworu, aby zwiększyć ostrożny limit linii.';
+        } else {
+          badge.className = 'px-2 py-0.5 rounded-full font-semibold bg-sageSoft text-sage';
+          overflowEl.classList.add('hidden');
+          hintEl.textContent = 'Cały tekst mieści się w ostrożnym limicie 1 strony A4.';
+        }
+        capEl.textContent = 'Limit: ' + budget + ' linii';
+
+        let html = '';
+        lines.forEach((ln, idx) => {
+          const lineNo = idx + 1;
+          const inA4 = lineNo <= budget;
+          const isCut = lineNo === budget + 1;
+          const cls = 'a4-line-row ' + (inA4 ? 'in-a4' : 'over-a4') + (isCut ? ' a4-cut' : '');
+          html += '<div class="' + cls + '"><span class="a4-line-num">' + lineNo + '</span><span class="a4-line-text">' + (ln === '' ? '&nbsp;' : escapeHtml(ln)) + '</span></div>';
+        });
+        listEl.innerHTML = html;
+      }
+
       function renderSongsLibrary() {
         const q = (document.getElementById('song-search').value || '').toLowerCase();
         const filtered = state.songs.filter(s => s.title.toLowerCase().includes(q) || (s.author || '').toLowerCase().includes(q) || (s.rawText || '').toLowerCase().includes(q));
         const grid = document.getElementById('songs-grid');
         grid.innerHTML = '';
         filtered.forEach(s => {
+          const scalePct = Math.round(normalizeSongFontScale(s.fontScale) * 100);
           const card = document.createElement('div');
           card.className = 'bg-white rounded-2xl border border-sandBorder p-5 shadow-sm flex flex-col justify-between gap-3';
           card.innerHTML =
-            '<div><div class="flex items-start justify-between gap-2"><h4 class="font-bold text-slateDark">' + escapeHtml(s.title) + '</h4><span class="text-xs px-2 py-0.5 rounded-lg bg-sand text-slateDark font-semibold shrink-0">' + escapeHtml(s.key) + '</span></div>' +
+            '<div><div class="flex items-start justify-between gap-2"><h4 class="font-bold text-slateDark">' + escapeHtml(s.title) + '</h4><span class="text-xs px-2 py-0.5 rounded-lg bg-sand text-slateDark font-semibold shrink-0">' + escapeHtml(s.key) + ' • ' + scalePct + '%</span></div>' +
             '<p class="text-xs text-slateMuted mt-0.5">' + escapeHtml(s.author || 'Autor nieznany') + '</p>' +
             (s.sheet ? '<span class="inline-block mt-2 text-[11px] bg-sageSoft text-sage px-2 py-0.5 rounded font-medium">Nuty załączone</span>' : '') + '</div>' +
             '<div class="flex flex-wrap items-center gap-2 pt-3 border-t border-sand">' +
@@ -1523,16 +1553,17 @@
           state.editingSong = clone(found);
           document.getElementById('editor-heading').textContent = 'Edycja: ' + found.title;
         } else {
-          state.editingSong = { id: 's_' + Date.now(), title: '', author: '', key: 'C', sheetPlacement: 'auto', rawText: '<Z>\nWpisz tekst zwrotki\n\n<Ref>\nWpisz tekst refrenu', chords: [], sheet: null };
+          state.editingSong = { id: 's_' + Date.now(), title: '', author: '', key: 'C', fontScale: 1, sheetPlacement: 'auto', rawText: '<Z>\nWpisz tekst zwrotki\n\n<Ref>\nWpisz tekst refrenu', chords: [], sheet: null };
           document.getElementById('editor-heading').textContent = 'Nowa pieśń';
         }
+        state.editingSong.fontScale = normalizeSongFontScale(state.editingSong.fontScale);
         document.getElementById('ed-title').value = state.editingSong.title;
         document.getElementById('ed-author').value = state.editingSong.author || '';
         document.getElementById('ed-key').value = state.editingSong.key;
         document.getElementById('ed-sheet-placement').value = state.editingSong.sheetPlacement || 'auto';
         document.getElementById('ed-raw-text').value = state.editingSong.rawText;
         document.getElementById('editor-polish-minor').checked = state.polishMinor;
-        updateKeyBadge(); state.paletteTab = 'diatonic'; renderChordPalette(); renderSheetPreview(); setEditorMode('chords'); navigateTo('editor');
+        updateKeyBadge(); updateSongFontScaleUI(); state.paletteTab = 'diatonic'; renderChordPalette(); renderSheetPreview(); setEditorMode('chords'); navigateTo('editor');
       }
 
       function updateKeyBadge() {
@@ -1553,6 +1584,7 @@
           document.getElementById('editor-mode-chords').classList.add('hidden');
           document.getElementById('tab-mode-text').className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-sage text-white transition';
           document.getElementById('tab-mode-chords').className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-sand text-slateDark hover:bg-sandBorder transition';
+          renderA4LineOverlay();
         }
       }
 
@@ -1564,7 +1596,7 @@
           state.editingSong.key = kObj.mode === 'minor' ? newRoot.toLowerCase() + 'm' : newRoot;
           document.getElementById('ed-key').value = state.editingSong.key;
         }
-        updateKeyBadge(); renderChordPalette(); renderChordDropCanvas();
+        updateKeyBadge(); renderChordPalette(); renderChordDropCanvas(); renderA4LineOverlay();
       }
 
       function setFallbackChord(chord) {
@@ -1674,7 +1706,7 @@
         } else {
           el.innerHTML = '<div class="space-y-2"><div class="flex justify-end"><button type="button" id="rm-sheet" class="text-xs text-[#8C3B3B]">Usuń nuty</button></div><div class="sb-sheet-box mt-0"><img src="' + sheet.dataUrl + '" alt="Nuty" class="sb-sheet-img" /></div></div>';
         }
-        el.querySelector('#rm-sheet').addEventListener('click', () => { state.editingSong.sheet = null; document.getElementById('ed-sheet-input').value = ''; renderSheetPreview(); });
+        el.querySelector('#rm-sheet').addEventListener('click', () => { state.editingSong.sheet = null; document.getElementById('ed-sheet-input').value = ''; renderSheetPreview(); renderA4LineOverlay(); });
       }
 
       function saveEditingSong() {
@@ -1682,6 +1714,7 @@
         if (!title) { showToast('Podaj tytuł pieśni.', true); return; }
         state.editingSong.title = title;
         state.editingSong.author = document.getElementById('ed-author').value.trim();
+        state.editingSong.fontScale = normalizeSongFontScale(state.editingSong.fontScale);
         state.editingSong.sheetPlacement = document.getElementById('ed-sheet-placement').value || 'auto';
         state.editingSong.rawText = document.getElementById('ed-raw-text').value;
         const idx = state.songs.findIndex(s => s.id === state.editingSong.id);
@@ -1776,7 +1809,11 @@
         document.getElementById('btn-transpose-up').addEventListener('click', () => transposeEditingSong(1));
         document.getElementById('btn-save-song').addEventListener('click', saveEditingSong);
         document.getElementById('ed-key').addEventListener('change', (e) => { state.editingSong.key = e.target.value; updateKeyBadge(); renderChordPalette(); });
-        document.getElementById('ed-sheet-placement').addEventListener('change', (e) => { state.editingSong.sheetPlacement = e.target.value; });
+        document.getElementById('ed-sheet-placement').addEventListener('change', (e) => { state.editingSong.sheetPlacement = e.target.value; renderA4LineOverlay(); });
+        document.getElementById('ed-raw-text').addEventListener('input', () => { state.editingSong.rawText = document.getElementById('ed-raw-text').value; renderA4LineOverlay(); });
+        document.getElementById('btn-song-font-dec').addEventListener('click', () => { state.editingSong.fontScale = normalizeSongFontScale((state.editingSong.fontScale || 1) - 0.05); updateSongFontScaleUI(); });
+        document.getElementById('btn-song-font-inc').addEventListener('click', () => { state.editingSong.fontScale = normalizeSongFontScale((state.editingSong.fontScale || 1) + 0.05); updateSongFontScaleUI(); });
+        document.getElementById('btn-song-font-reset').addEventListener('click', () => { state.editingSong.fontScale = 1; updateSongFontScaleUI(); });
         document.getElementById('tab-mode-chords').addEventListener('click', () => setEditorMode('chords'));
         document.getElementById('tab-mode-text').addEventListener('click', () => setEditorMode('text'));
         document.getElementById('editor-polish-minor').addEventListener('change', (e) => { state.polishMinor = e.target.checked; document.getElementById('toggle-polish-minor').checked = e.target.checked; renderChordPalette(); renderChordDropCanvas(); });
@@ -1788,6 +1825,8 @@
           const ins = (s > 0 ? '\n\n' : '') + tag + '\n';
           ta.value = ta.value.slice(0, s) + ins + ta.value.slice(e);
           ta.focus(); ta.selectionStart = ta.selectionEnd = s + ins.length;
+          state.editingSong.rawText = ta.value;
+          renderA4LineOverlay();
         }));
         document.querySelectorAll('.ptab-btn').forEach(btn => btn.addEventListener('click', () => { state.paletteTab = btn.getAttribute('data-ptab'); renderChordPalette(); }));
         document.getElementById('btn-add-custom-chord').addEventListener('click', () => {
@@ -1801,7 +1840,7 @@
           const file = e.target.files && e.target.files[0];
           if (!file) return;
           const reader = new FileReader();
-          reader.onload = () => { state.editingSong.sheet = { name: file.name, type: file.type, dataUrl: reader.result }; renderSheetPreview(); showToast('Dodano nuty.'); };
+          reader.onload = () => { state.editingSong.sheet = { name: file.name, type: file.type, dataUrl: reader.result }; renderSheetPreview(); renderA4LineOverlay(); showToast('Dodano nuty.'); };
           reader.readAsDataURL(file);
         });
 
