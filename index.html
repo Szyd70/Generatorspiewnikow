@@ -291,15 +291,48 @@
       font-family: Georgia, serif;
     }
 
-    /* Auto-fit TYLKO gdy tekst przekracza wysokość A4 */
-    .a4-page.fit-sm .sb-song-title { font-size: 1.48rem; margin-bottom: 1.35rem; }
-    .a4-page.fit-sm .space-y-6 > * + * { margin-top: 1.05rem !important; }
-    .a4-page.fit-sm .text-\[1\.06rem\] { font-size: 0.98rem !important; line-height: 1.42 !important; }
-
-    .a4-page.fit-xs .sb-song-title { font-size: 1.34rem; margin-bottom: 1rem; }
-    .a4-page.fit-xs .space-y-6 > * + * { margin-top: 0.72rem !important; }
-    .a4-page.fit-xs .text-\[1\.06rem\] { font-size: 0.9rem !important; line-height: 1.3 !important; }
-    .a4-page.fit-xs .sb-chord { font-size: 0.86em !important; }
+    /* Pasek indywidualnego rozmiaru czcionki strony (widoczny tylko w podglądzie) */
+    .page-font-toolbar {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      z-index: 15;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(246, 244, 239, 0.96);
+      border: 1px solid #D5CFC2;
+      border-radius: 10px;
+      padding: 3px 6px;
+      box-shadow: 0 2px 8px rgba(46, 51, 48, 0.08);
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      color: #2E3330;
+    }
+    .page-font-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 1px solid #CFC8B9;
+      background: #FFFFFF;
+      color: #2E3330;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .page-font-btn:hover { background: #ECE8DF; }
+    .page-font-reset {
+      padding: 0 6px;
+      height: 22px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #5B7065;
+      font-weight: 600;
+      font-size: 10px;
+      cursor: pointer;
+    }
+    .page-font-reset:hover { background: #E6ECE8; }
 
     /* Dedicated offscreen clone host */
     #pdf-export-clone-host {
@@ -318,6 +351,9 @@
       box-shadow: none !important;
       border: none !important;
       padding: 68px 68px 78px 68px !important;
+    }
+    #pdf-export-clone-host .page-font-toolbar {
+      display: none !important;
     }
 
     .sb-sheet-box {
@@ -553,7 +589,7 @@
         <div class="lg:col-span-7">
           <div class="bg-sand/80 rounded-2xl p-3 sm:p-5 border border-sandBorder overflow-x-auto">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
-              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (auto-dopasowanie przy przepełnieniu)</span>
+              <span class="text-xs font-semibold uppercase tracking-wider text-slateMuted">Podgląd A4 (rozmiar czcionki możesz zmienić na każdej stronie)</span>
               <div class="flex items-center gap-4">
                 <label class="flex items-center gap-1.5 text-xs text-slateDark cursor-pointer select-none">
                   <input type="checkbox" id="toggle-polish-minor" checked class="rounded border-sandBorder text-sage focus:ring-sage" />
@@ -841,6 +877,7 @@
           subtitle: 'Schola Parafialna',
           theme: 'parafialny',
           songIds: ['s_wody', 's_gloria', 's_oto'],
+          pageFontScales: {},
           updatedAt: new Date().toLocaleDateString('pl-PL')
         }
       ];
@@ -898,13 +935,41 @@
         }));
       }
 
+      function normalizeProject(proj) {
+        const p = clone(proj);
+        if (!p.pageFontScales || typeof p.pageFontScales !== 'object') p.pageFontScales = {};
+        if (!THEMES.includes(p.theme)) p.theme = 'parafialny';
+        return p;
+      }
+
+      function getPageFontScale(project, pageNum) {
+        if (!project || !project.pageFontScales) return 1;
+        const val = Number(project.pageFontScales['page_' + pageNum]);
+        if (!Number.isFinite(val)) return 1;
+        return Math.min(1.35, Math.max(0.75, Math.round(val * 100) / 100));
+      }
+
+      function setPageFontScale(pageNum, nextScale) {
+        if (!state.currentProject) return;
+        if (!state.currentProject.pageFontScales || typeof state.currentProject.pageFontScales !== 'object') {
+          state.currentProject.pageFontScales = {};
+        }
+        const clamped = Math.min(1.35, Math.max(0.75, Math.round(Number(nextScale) * 100) / 100));
+        if (Math.abs(clamped - 1) < 0.001) {
+          delete state.currentProject.pageFontScales['page_' + pageNum];
+        } else {
+          state.currentProject.pageFontScales['page_' + pageNum] = clamped;
+        }
+        renderBookletPreview();
+      }
+
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
             state.songs = Array.isArray(parsed.songs) && parsed.songs.length ? parsed.songs : clone(DEFAULT_SONGS);
-            state.projects = Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : clone(DEFAULT_PROJECTS);
+            state.projects = Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects.map(normalizeProject) : clone(DEFAULT_PROJECTS);
           } else {
             state.songs = clone(DEFAULT_SONGS);
             state.projects = clone(DEFAULT_PROJECTS);
@@ -913,8 +978,7 @@
           state.songs = clone(DEFAULT_SONGS);
           state.projects = clone(DEFAULT_PROJECTS);
         }
-        state.currentProject = clone(state.projects[0]);
-        if (!THEMES.includes(state.currentProject.theme)) state.currentProject.theme = 'parafialny';
+        state.currentProject = normalizeProject(state.projects[0]);
         updateCounts();
       }
 
@@ -1044,8 +1108,8 @@
           const data = await res.json();
           if (Array.isArray(data.songs)) state.songs = data.songs;
           if (Array.isArray(data.projects) && data.projects.length) {
-            state.projects = data.projects;
-            state.currentProject = clone(state.projects[0]);
+            state.projects = data.projects.map(normalizeProject);
+            state.currentProject = normalizeProject(state.projects[0]);
           }
           persistState(true);
           if (!document.getElementById('view-projects').classList.contains('hidden')) renderProjects();
@@ -1085,6 +1149,7 @@
           subtitle: 'Schola • ' + new Date().getFullYear(),
           theme: 'parafialny',
           songIds: [],
+          pageFontScales: {},
           updatedAt: new Date().toLocaleDateString('pl-PL')
         };
         navigateTo('builder');
@@ -1111,9 +1176,9 @@
               '<button type="button" data-action="dup" class="px-3 py-2 rounded-xl border border-sandBorder hover:bg-sand text-xs font-medium text-slateDark">Duplikuj</button>' +
               '<button type="button" data-action="del" class="px-3 py-2 rounded-xl border border-[#E3C8C8] hover:bg-[#F7ECEC] text-xs font-medium text-[#8C3B3B]">Usuń</button>' +
             '</div>';
-          card.querySelector('[data-action="open"]').addEventListener('click', () => { state.currentProject = clone(p); navigateTo('builder'); });
+          card.querySelector('[data-action="open"]').addEventListener('click', () => { state.currentProject = normalizeProject(p); navigateTo('builder'); });
           card.querySelector('[data-action="dup"]').addEventListener('click', () => {
-            const copy = clone(p); copy.id = 'p_' + Date.now(); copy.title = p.title + ' (kopia)'; copy.updatedAt = new Date().toLocaleDateString('pl-PL');
+            const copy = normalizeProject(p); copy.id = 'p_' + Date.now(); copy.title = p.title + ' (kopia)'; copy.updatedAt = new Date().toLocaleDateString('pl-PL');
             state.projects.unshift(copy); persistState(); renderProjects(); showToast('Zduplikowano projekt.');
           });
           card.querySelector('[data-action="del"]').addEventListener('click', () => {
@@ -1127,6 +1192,7 @@
       function renderBuilder() {
         const p = state.currentProject;
         if (!THEMES.includes(p.theme)) p.theme = 'parafialny';
+        if (!p.pageFontScales || typeof p.pageFontScales !== 'object') p.pageFontScales = {};
         document.getElementById('sb-title').value = p.title;
         document.getElementById('sb-subtitle').value = p.subtitle;
         document.getElementById('builder-status-badge').textContent = state.projects.some(x => x.id === p.id) ? 'Zapisany' : 'Nowy';
@@ -1183,7 +1249,7 @@
         p.subtitle = document.getElementById('sb-subtitle').value.trim();
         p.updatedAt = new Date().toLocaleDateString('pl-PL');
         const idx = state.projects.findIndex(x => x.id === p.id);
-        if (idx >= 0) state.projects[idx] = clone(p); else state.projects.unshift(clone(p));
+        if (idx >= 0) state.projects[idx] = normalizeProject(p); else state.projects.unshift(normalizeProject(p));
         persistState();
         renderBuilder();
         showToast('Zapisano projekt śpiewnika.');
@@ -1315,50 +1381,17 @@
         return { pages, themeClass };
       }
 
-      function fitOverflowPages() {
-        const host = document.getElementById('pdf-export-clone-host');
-        const pages = Array.from(document.querySelectorAll('#pdf-export-area .a4-page'));
-        if (!host || !pages.length) return;
-
-        const maxContentHeight = 1123 - 68 - 78;
-        const tolerance = 6;
-
-        pages.forEach((page) => {
-          if (page.querySelector('.sb-sheet-page-img')) return;
-
-          page.classList.remove('fit-sm', 'fit-xs');
-          delete page.dataset.pdfScale;
-
-          const measure = (extraClass) => {
-            host.innerHTML = '';
-            const probe = page.cloneNode(true);
-            probe.classList.remove('fit-sm', 'fit-xs');
-            if (extraClass) probe.classList.add(extraClass);
-            probe.style.minHeight = '0';
-            probe.style.height = 'auto';
-            host.appendChild(probe);
-            const h = probe.scrollHeight;
-            host.innerHTML = '';
-            return h;
-          };
-
-          const baseH = measure('');
-          if (baseH <= maxContentHeight + tolerance) return;
-
-          page.classList.add('fit-sm');
-          const smH = measure('fit-sm');
-          if (smH <= maxContentHeight + tolerance) return;
-
-          page.classList.remove('fit-sm');
-          page.classList.add('fit-xs');
-          const xsH = measure('fit-xs');
-          if (xsH <= maxContentHeight + tolerance) return;
-
-          const ratio = Math.max(0.75, maxContentHeight / xsH);
-          if (ratio < 0.99) {
-            page.dataset.pdfScale = String(ratio);
-          }
-        });
+      function renderPageToolbarHTML(pageNum, scale) {
+        const pct = Math.round(scale * 100);
+        return (
+          '<div class="page-font-toolbar" data-page-num="' + pageNum + '">' +
+            '<span>Str. ' + pageNum + '</span>' +
+            '<button type="button" class="page-font-btn" data-font-act="dec" title="Zmniejsz czcionkę na tej stronie">−</button>' +
+            '<span class="font-mono font-semibold px-0.5">' + pct + '%</span>' +
+            '<button type="button" class="page-font-btn" data-font-act="inc" title="Powiększ czcionkę na tej stronie">+</button>' +
+            (pct !== 100 ? '<button type="button" class="page-font-reset" data-font-act="reset" title="Przywróć 100%">Reset</button>' : '') +
+          '</div>'
+        );
       }
 
       function renderBookletPreview() {
@@ -1370,8 +1403,12 @@
         let html = '';
 
         pages.forEach(pg => {
+          const scale = getPageFontScale(p, pg.pageNum);
+          const scaleStyle = scale !== 1 ? ' style="font-size:' + (scale * 100) + '%;"' : '';
+          const toolbar = renderPageToolbarHTML(pg.pageNum, scale);
+
           if (pg.type === 'toc') {
-            html += '<div class="a4-page ' + themeClass + '"><div class="text-center pt-10 pb-8 border-b border-gray-300 mb-10"><h1 class="text-3xl font-bold tracking-tight mb-2">' + escapeHtml(p.title || 'Bez tytułu') + '</h1><p class="text-sm text-gray-600">' + escapeHtml(p.subtitle || '') + '</p></div><h2 class="text-base font-bold uppercase tracking-wider text-center mb-6">SPIS TREŚCI</h2>';
+            html += '<div class="a4-page ' + themeClass + '" data-page-num="' + pg.pageNum + '" data-font-scale="' + scale + '">' + toolbar + '<div class="page-font-content"' + scaleStyle + '><div class="text-center pt-10 pb-8 border-b border-gray-300 mb-10"><h1 class="text-3xl font-bold tracking-tight mb-2">' + escapeHtml(p.title || 'Bez tytułu') + '</h1><p class="text-sm text-gray-600">' + escapeHtml(p.subtitle || '') + '</p></div><h2 class="text-base font-bold uppercase tracking-wider text-center mb-6">SPIS TREŚCI</h2>';
             if (pg.entries.length) {
               html += '<div class="space-y-3 text-base max-w-lg mx-auto">';
               pg.entries.forEach(e => {
@@ -1381,19 +1418,28 @@
             } else {
               html += '<p class="text-center text-sm text-gray-500 py-10">Brak pieśni w projekcie.</p>';
             }
-            html += '<div class="a4-footer">' + pg.pageNum + '</div></div>';
+            html += '</div><div class="a4-footer">' + pg.pageNum + '</div></div>';
           } else if (pg.type === 'song') {
-            html += '<div class="a4-page ' + themeClass + '"><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSongHTML(pg.song, showChords, polishMinor, pg.inlineSheet) + '<div class="a4-footer">' + pg.pageNum + '</div></div>';
+            html += '<div class="a4-page ' + themeClass + '" data-page-num="' + pg.pageNum + '" data-font-scale="' + scale + '">' + toolbar + '<div class="page-font-content"' + scaleStyle + '><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSongHTML(pg.song, showChords, polishMinor, pg.inlineSheet) + '</div><div class="a4-footer">' + pg.pageNum + '</div></div>';
           } else if (pg.type === 'sheet') {
-            html += '<div class="a4-page ' + themeClass + '"><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSheetBoxHTML(pg.song.sheet, true) + '<div class="a4-footer">' + pg.pageNum + '</div></div>';
+            html += '<div class="a4-page ' + themeClass + '" data-page-num="' + pg.pageNum + '" data-font-scale="' + scale + '">' + toolbar + '<div class="page-font-content"' + scaleStyle + '><h2 class="sb-song-title">' + escapeHtml(pg.song.title) + '</h2>' + renderSheetBoxHTML(pg.song.sheet, true) + '</div><div class="a4-footer">' + pg.pageNum + '</div></div>';
           }
         });
         container.innerHTML = html;
-        fitOverflowPages();
+
+        container.querySelectorAll('.page-font-toolbar').forEach(bar => {
+          const pageNum = Number(bar.getAttribute('data-page-num'));
+          const currentScale = getPageFontScale(p, pageNum);
+          const decBtn = bar.querySelector('[data-font-act="dec"]');
+          const incBtn = bar.querySelector('[data-font-act="inc"]');
+          const resetBtn = bar.querySelector('[data-font-act="reset"]');
+          if (decBtn) decBtn.addEventListener('click', () => setPageFontScale(pageNum, currentScale - 0.05));
+          if (incBtn) incBtn.addEventListener('click', () => setPageFontScale(pageNum, currentScale + 0.05));
+          if (resetBtn) resetBtn.addEventListener('click', () => setPageFontScale(pageNum, 1));
+        });
       }
 
       async function exportBookletPDF() {
-        fitOverflowPages();
         const pages = Array.from(document.querySelectorAll('#pdf-export-area .a4-page'));
         if (!pages.length || !window.jspdf || !window.jspdf.jsPDF || typeof window.html2canvas === 'undefined') {
           showToast('Brak stron lub biblioteki PDF jeszcze się ładują.', true);
@@ -1413,17 +1459,10 @@
             txt.textContent = 'Generowanie strony ' + (i + 1) + ' z ' + pages.length + '...';
             cloneHost.innerHTML = '';
             const clonePage = pages[i].cloneNode(true);
-            const scaleAttr = parseFloat(clonePage.dataset.pdfScale || '1');
-            if (scaleAttr < 1) {
-              const inner = document.createElement('div');
-              const footer = clonePage.querySelector('.a4-footer');
-              while (clonePage.firstChild && clonePage.firstChild !== footer) {
-                inner.appendChild(clonePage.firstChild);
-              }
-              inner.style.transform = 'scale(' + scaleAttr + ')';
-              inner.style.transformOrigin = 'top left';
-              inner.style.width = (100 / scaleAttr) + '%';
-              clonePage.insertBefore(inner, footer || null);
+            const scaleAttr = parseFloat(clonePage.dataset.fontScale || '1');
+            const contentEl = clonePage.querySelector('.page-font-content');
+            if (contentEl && Number.isFinite(scaleAttr) && scaleAttr !== 1) {
+              contentEl.style.fontSize = (scaleAttr * 100) + '%';
             }
             cloneHost.appendChild(clonePage);
             const canvas = await window.html2canvas(clonePage, { scale: clonePage.querySelector('img') ? 3 : 2, width: 794, windowWidth: 794, backgroundColor: '#FFFFFF', useCORS: true, logging: false });
@@ -1772,4 +1811,3 @@
   </script>
 </body>
 </html>
-
